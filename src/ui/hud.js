@@ -8,8 +8,13 @@ import { Confetti } from './effects.js';
 
 const SETTINGS_KEY = 'hu-mahjong-settings';
 export function loadSettings() {
-  const def = { coach: true, talk: true, stickers: true, sound: true, scene: 'plain', skin: 'jade' };
-  try { return { ...def, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') }; } catch (e) { return def; }
+  const def = { coach: true, talk: true, stickers: true, sound: true, scene: 'lounge', skin: 'jade' };
+  try {
+    const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+    // 舊版預設的素雅茶室換成新的木頭包廂（只換一次）
+    if (!saved.v2) { delete saved.scene; saved.v2 = true; }
+    return { ...def, ...saved };
+  } catch (e) { return def; }
 }
 function saveSettings(v) { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(v)); } catch (e) { /* 無痕模式存不了就算了 */ } }
 
@@ -63,9 +68,9 @@ export class Hud {
           <h1>胡麻將</h1>
           <p class="sub">巷仔口的牌桌，三缺一，就等你</p>
           <div class="cast">
-            <div><b>柑仔店阿伯</b><span>穩穩仔做大牌</span></div>
-            <div><b>檳榔攤阿珠姨</b><span>手腳緊、嘴閣較緊</span></div>
-            <div><b>退休林老師</b><span>防守滴水不漏</span></div>
+            <div><b>老皮</b><span>穩穩仔做大牌</span></div>
+            <div><b>1K</b><span>手腳緊、嘴閣較緊</span></div>
+            <div><b>柏柏</b><span>防守滴水不漏</span></div>
           </div>
           <label class="namebox">你的名字 <input class="myname" maxlength="8" placeholder="雀友"></label>
           <button class="btn primary start">單人遊戲</button>
@@ -278,6 +283,7 @@ export class Hud {
       f.dataset.expr = 'normal';
     });
     this.root.querySelectorAll('.tgt').forEach(b => { b.textContent = names[Number(b.dataset.seat)]; });
+    this.onPlayers?.(faces);
   }
 
   /** 倒數秒數（null 隱藏） */

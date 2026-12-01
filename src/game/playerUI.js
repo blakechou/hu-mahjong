@@ -309,7 +309,7 @@ export class PlayerUI {
     }
   }
 
-  /** 林老師在桌上（是電腦）的話，他的相對座位 */
+  /** 柏柏在桌上（是電腦）的話，他的相對座位 */
   linSeat() {
     const i = this.meta?.faces.indexOf('lin');
     return i >= 0 ? i : null;

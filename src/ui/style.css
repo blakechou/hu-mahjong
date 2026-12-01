@@ -213,7 +213,9 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit
 /* 頭像 */
 .tag.has-face { padding-left: 3px; }
 .tag .face { width: 46px; height: 46px; border-radius: 50%; overflow: hidden; display: block; border: 2px solid var(--cream); flex: none; background: #eee; }
-.tag .face svg { width: 100%; height: 100%; display: block; }
+.tag .face svg, .tag .face img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.tag .face { position: relative; }
+.tag .face .emo { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); font-style: normal; font-size: 17px; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
 .tag .face.bounce { animation: bounce .4s ease-out; }
 @keyframes bounce { 0% { transform: scale(1); } 40% { transform: scale(1.15) rotate(-4deg); } 100% { transform: scale(1); } }
 .tag.has-face .wind { position: absolute; left: 32px; bottom: -4px; width: 20px; height: 20px; font-size: 12px; border: 1.5px solid var(--ink); }

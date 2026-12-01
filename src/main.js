@@ -5,7 +5,7 @@ import { PlayerUI } from './game/playerUI.js';
 import { TableHost } from './game/host.js';
 import { HostSession, ClientSession, localSink } from './net/session.js';
 
-const DEFAULT_NAMES = ['你', '阿伯', '阿珠姨', '林老師'];
+const DEFAULT_NAMES = ['你', '老皮', '1K', '柏柏'];
 const DEFAULT_FACES = [null, 'abo', 'azhu', 'lin'];
 
 async function boot() {
@@ -35,6 +35,9 @@ async function boot() {
   apply(hud.settings);
   hud.onUi = kind => sfx[kind]?.();
   hud.onSortHand = () => view.sortHand();
+  // 桌邊坐的角色跟著名牌換
+  hud.onPlayers = faces => view.setCharacters(faces);
+  view.setCharacters(DEFAULT_FACES);
   document.addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
   view.onFrame = () => hud.placeTags(k => view.seatScreenPos(k), view.hudH);
   hud.setHudHeight(view.hudH);

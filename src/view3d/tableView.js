@@ -5,6 +5,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { faceTexture, FONT } from './tileFaces.js';
 import { SKINS, backTexture } from './skins.js';
 import { buildScene } from './scenes.js';
+import { CHAR_FILES } from '../ui/portraits.js';
 
 export const TW = 1, TH = 1.35, TD = 0.78;
 const FRONT_D = 0.5, BACK_D = TD - FRONT_D;
@@ -27,6 +28,37 @@ const ivoryMat = new THREE.MeshPhysicalMaterial({ color: 0xe6dcc3, roughness: 0.
 const backMat = new THREE.MeshPhysicalMaterial({ color: 0x1f7a55, roughness: 0.3, clearcoat: 0.9, clearcoatRoughness: 0.15 });
 const backFaceMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.3, clearcoat: 0.9, clearcoatRoughness: 0.15 });
 const faceMats = new Map();
+
+// 坐在桌邊的三位牌友（去背的角色圖，當成永遠面向鏡頭的立牌）
+//   h：在場景裡的高度；facing：圖裡人往哪邊轉（1 向右、-1 向左、0 正面）
+const CHAR_ART = {
+  laopi: { h: 10.4, facing: 1 },
+  '1k': { h: 10.4, facing: -1 },
+  bobo: { h: 10.6, facing: 0 },
+};
+// 相對座位 1 右、2 對面、3 左：立牌底部（手臂靠在桌緣）的位置
+const CHAR_SPOT = {
+  1: new THREE.Vector3(15.2, -0.2, -3.2),
+  2: new THREE.Vector3(0.3, -0.3, -15.0),
+  3: new THREE.Vector3(-15.2, -0.2, -3.2),
+};
+// 有角色時名牌的位置（在人旁邊，不要擋到臉）
+const TAG_SPOT = {
+  1: new THREE.Vector3(15.6, -2.6, 2.4),
+  2: new THREE.Vector3(7.6, 6.2, -15.5),
+  3: new THREE.Vector3(-15.6, -2.6, 2.4),
+};
+const charTex = new Map();
+function charTexture(file) {
+  if (!charTex.has(file)) {
+    const t = new THREE.TextureLoader().load(`./chars/${file}.png`);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    charTex.set(file, t);
+  }
+  return charTex.get(file);
+}
+const charGeo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
 
 function faceMat(t, renderer) {
   // 牌面不上亮光漆：反光會讓花色看起來霧霧的
@@ -111,6 +143,9 @@ export class TableView {
       this.scene.add(g);
       return g;
     });
+    this.charGroup = new THREE.Group();
+    this.scene.add(this.charGroup);
+    this.charSeats = new Set();
     this.wallGroup = new THREE.Group();
     this.fx = new THREE.Group();     // 骰子、抓位、抓牌時飛來飛去的牌
     this.scene.add(this.wallGroup, this.fx);
@@ -311,21 +346,35 @@ export class TableView {
     this.hudCam.left = 0; this.hudCam.right = w; this.hudCam.top = h; this.hudCam.bottom = 0;
     this.hudCam.updateProjectionMatrix();
     // 主鏡頭：讓整張桌子落在手牌上方的區域
-    const availH = Math.max(100, h - this.hudH);
     const cam = this.camera;
     cam.aspect = w / h;
-    const vfov = THREE.MathUtils.degToRad(cam.fov);
-    const tanV = Math.tan(vfov / 2) * (availH / h);
-    const tanH = Math.tan(vfov / 2) * (w / h);
-    // 鏡頭只框牌墩、手牌那一圈，木框邊緣可以切掉一點，桌上的牌就大
-    const half = w < h ? 11.7 : 11.6;
-    const dist = Math.max(half / tanH, (half * 0.93) / tanV);
+    // 鏡頭：整張桌子＋坐在旁邊的人＋對面那位的頭都要看得到（像在桌邊坐著看過去）
+    const portrait = w < h;
+    const elev = THREE.MathUtils.degToRad(portrait ? 60 : 45);
+    const target = new THREE.Vector3(0, 0, portrait ? -3.4 : -1.2);
+    const must = [
+      new THREE.Vector3(portrait ? -12.4 : -15.6, 0.8, 0), new THREE.Vector3(portrait ? 12.4 : 15.6, 0.8, 0),
+      new THREE.Vector3(-13.4, 0.8, 14.0), new THREE.Vector3(13.4, 0.8, 14.0),
+    ];
+    // 對面那位的頭頂：立牌面向鏡頭，所以頭頂是沿著鏡頭的「上」方向往上長
+    const headH = portrait ? 8.2 : 10.8;
+    must.push(new THREE.Vector3(0, -0.3 + headH * Math.cos(elev), -15 - headH * Math.sin(elev)));
+    cam.setViewOffset(w, h, 0, this.hudH / 2, w, h);
+    const fits = d => {
+      cam.position.set(0, Math.sin(elev) * d, Math.cos(elev) * d).add(target);
+      cam.lookAt(target);
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld();
+      // 靠近自己的桌緣可以被手牌蓋掉一點
+      const bottom = -1 + 2 * (this.hudH * 0.2) / h;
+      return must.every(p => { const q = p.clone().project(cam); return Math.abs(q.x) <= 1 && q.y <= 0.99 && q.y >= bottom; });
+    };
+    let lo = 10, hi = 140;
+    for (let i = 0; i < 28; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+    const dist = hi;
+    fits(dist);
     this.camDist = dist;
     if (this.scene.fog) { this.scene.fog.near = dist + 14; this.scene.fog.far = dist + 60; }
-    const elev = THREE.MathUtils.degToRad(w < h ? 68 : 56);
-    const target = new THREE.Vector3(0, 0, w < h ? 0.4 : 0.5);
-    cam.position.set(0, Math.sin(elev) * dist, Math.cos(elev) * dist).add(target);
-    cam.lookAt(target);
     cam.setViewOffset(w, h, 0, this.hudH / 2, w, h);
     cam.updateProjectionMatrix();
     this.layoutHand();
@@ -899,10 +948,41 @@ export class TableView {
     });
   }
 
+  /** 換上坐在桌邊的角色：faces[相對座位] = 角色 id（真人玩家是 null，就空著） */
+  setCharacters(faces) {
+    this.charGroup.clear();
+    this.charSeats.clear();
+    for (const r of [1, 2, 3]) {
+      const file = CHAR_FILES[faces?.[r]];
+      if (!file) continue;
+      const art = CHAR_ART[file];
+      const tex = charTexture(file);
+      const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.04, toneMapped: false, fog: false });
+      const m = new THREE.Mesh(charGeo, mat);
+      // 圖裡的人要轉向桌子中間：左邊座位的人要面向右、右邊的面向左
+      const flip = (r === 1 && art.facing === 1) || (r === 3 && art.facing === -1) ? -1 : 1;
+      const fit = () => {
+        const img = tex.image;
+        const aspect = img && img.width ? img.width / img.height : 0.85;
+        m.scale.set(art.h * aspect * flip, art.h, 1);
+      };
+      // 圖還沒載好就晚一點再算比例
+      const tryFit = () => { fit(); if (!tex.image?.width && m.parent) setTimeout(tryFit, 120); };
+      setTimeout(tryFit, 0);
+      fit();
+      m.position.copy(CHAR_SPOT[r]);
+      m.userData.seat = r;
+      m.renderOrder = 1;
+      this.charGroup.add(m);
+      this.charSeats.add(r);
+    }
+  }
+
   /** 某家名牌在畫面上的位置（像素） */
   seatScreenPos(k) {
-    const local = new THREE.Vector3(0, 1.8, 12.4);
-    const v = local.applyAxisAngle(new THREE.Vector3(0, 1, 0), k * Math.PI / 2);
+    const v = this.charSeats.has(k)
+      ? TAG_SPOT[k].clone().setZ(k !== 2 && this.W < this.H ? -1.5 : TAG_SPOT[k].z)
+      : new THREE.Vector3(0, 1.8, 12.4).applyAxisAngle(new THREE.Vector3(0, 1, 0), k * Math.PI / 2);
     v.project(this.camera);
     return { x: (v.x + 1) / 2 * this.W, y: (1 - v.y) / 2 * this.H };
   }
@@ -947,6 +1027,12 @@ export class TableView {
     if (this.hintMarker.visible && this.hintMesh) {
       this.hintMarker.rotation.y = now / 500;
       this.hintMarker.position.set(this.hintMesh.position.x, this.hintMesh.position.y + TH * this.tw * 0.5 + this.tw * 0.32, 300);
+    }
+    for (const c of this.charGroup.children) {
+      c.quaternion.copy(this.camera.quaternion);
+      // 直向手機：左右兩位往對面角落坐一點，才不會被螢幕邊切掉
+      const r = c.userData.seat;
+      if (r !== 2) c.position.z = this.W < this.H ? -8.6 : CHAR_SPOT[r].z;
     }
     const r = this.renderer;
     r.clear();
