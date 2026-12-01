@@ -57,6 +57,7 @@ export class Hud {
       <div class="modal lobby hidden"></div>
       <div class="modal notice hidden"></div>
       <div class="modal result hidden"></div>
+      <button class="btn primary back-result hidden">回到結算</button>
       <div class="modal title">
         <div class="card">
           <h1>胡麻將</h1>
@@ -79,6 +80,8 @@ export class Hud {
     this.actionsEl = root.querySelector('.actions');
     this.tipEl = root.querySelector('.tip');
     this.resultEl = root.querySelector('.result');
+    this.backBtn = root.querySelector('.back-result');
+    this.backBtn.onclick = () => { this.backBtn.classList.add('hidden'); this.resultEl.classList.remove('hidden'); };
     this.titleEl = root.querySelector('.title');
     this.coachEl = root.querySelector('.coachbar');
     this.settings = loadSettings();
@@ -164,7 +167,7 @@ export class Hud {
   }
 
   /** 換表情；ms 之後回到平常（0 表示不回復） */
-  hideResult() { this.resultEl.classList.add('hidden'); }
+  hideResult() { this.resultEl.classList.add('hidden'); this.backBtn.classList.add('hidden'); }
 
   setExpr(seat, expr, ms = 3200) {
     const id = this.faces[seat];
@@ -363,9 +366,16 @@ export class Hud {
       <p class="round">${label}</p>
       ${head}${body}
       <table class="scores"><tr><th></th><th>這局</th><th>總分</th></tr>${rows}</table>
-      ${onNext ? `<button class="btn primary next">${over ? '看總成績' : '下一局'}</button>` : '<p class="wait">等房主開下一局…</p>'}
+      <div class="result-btns">
+        <button class="btn peek">看牌桌</button>
+        ${onNext ? `<button class="btn primary next">${over ? '看總成績' : '下一局'}</button>` : ''}
+      </div>
+      ${onNext ? '' : '<p class="wait">等房主開下一局…</p>'}
     </div>`;
     el.classList.remove('hidden');
+    this.backBtn.classList.add('hidden');
+    // 收起結算，攤開的牌整桌看得到
+    el.querySelector('.peek').onclick = () => { el.classList.add('hidden'); this.backBtn.classList.remove('hidden'); };
     if (onNext) el.querySelector('.next').onclick = () => { el.classList.add('hidden'); onNext(); };
   }
 
@@ -379,6 +389,7 @@ export class Hud {
       ${onAgain ? '<button class="btn primary again">再一將！</button>' : '<p class="wait">等房主決定要不要再一將…</p>'}
     </div>`;
     el.classList.remove('hidden');
+    this.backBtn.classList.add('hidden');
     if (onAgain) el.querySelector('.again').onclick = () => { el.classList.add('hidden'); onAgain(); };
   }
 }

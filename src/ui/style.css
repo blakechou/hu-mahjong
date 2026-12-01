@@ -119,6 +119,10 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit
 .scores td:first-child { text-align: left; font-weight: 700; }
 .scores .up { color: #1f7a3a; font-weight: 700; }
 .scores .down { color: var(--red); font-weight: 700; }
+.result-btns { display: flex; gap: 12px; justify-content: center; align-items: center; flex-wrap: wrap; }
+.result-btns .peek { font-size: 18px; padding: 12px 22px; }
+.back-result { position: absolute; right: 64px; top: max(10px, env(safe-area-inset-top)); z-index: 5; pointer-events: auto; font-size: 17px !important; padding: 9px 18px !important; }
+.back-result.hidden { display: none; }
 .rank { list-style: none; padding: 0; margin: 14px 0 20px; }
 .rank li { display: flex; justify-content: space-between; padding: 10px 14px; border-radius: 10px; margin-bottom: 6px; background: #efe2c2; font-size: 18px; }
 .rank li.first { background: var(--gold); font-weight: 900; }
