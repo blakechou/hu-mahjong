@@ -30,18 +30,19 @@ const backFaceMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness:
 const faceMats = new Map();
 
 // 坐在桌邊的三位牌友（去背的角色圖，當成永遠面向鏡頭的立牌）
-//   h：在場景裡的高度；facing：圖裡人往哪邊轉（1 向右、-1 向左、0 正面）
+// 每位都有三個角度：正面（坐對面）、-L 面向左（坐右邊）、-R 面向右（坐左邊）
+// h：立牌高度。照「桌面大約在扶手、手肘的高度」來抓：圖裡扶手約在離地 43% 的地方，桌面離地 6.8
 const CHAR_ART = {
-  laopi: { h: 19, facing: 1 },
-  '1k': { h: 19, facing: -1 },
-  bobo: { h: 19, facing: 1 },
+  laopi: { h: 15.6 },
+  '1k': { h: 15.6 },
+  bobo: { h: 15.6 },
 };
-// 相對座位 1 右、2 對面、3 左：立牌底部（椅腳踩在地板）的位置
+const SEAT_VIEW = { 1: '-L', 2: '', 3: '-R' };
 const FLOOR = -6;
 const CHAR_SPOT = {
-  1: new THREE.Vector3(15.6, FLOOR, -1.0),
-  2: new THREE.Vector3(0.3, FLOOR, -13.4),
-  3: new THREE.Vector3(-15.6, FLOOR, -1.0),
+  1: new THREE.Vector3(17.4, FLOOR, -0.5),
+  2: new THREE.Vector3(0.3, FLOOR, -17.2),
+  3: new THREE.Vector3(-17.4, FLOOR, -0.5),
 };
 // 有角色時名牌的位置（在人旁邊，不要擋到臉）
 const TAG_SPOT = {
@@ -52,7 +53,7 @@ const TAG_SPOT = {
 const charTex = new Map();
 function charTexture(file) {
   if (!charTex.has(file)) {
-    const t = new THREE.TextureLoader().load(`./chars/${file}.png`);
+    const t = new THREE.TextureLoader().load(`./chars/${file}.webp`);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
     charTex.set(file, t);
@@ -362,10 +363,13 @@ export class TableView {
     // 對面桌緣最高只到畫面上方約 1/4 處，上面留給對面那位的臉（人會自己縮放塞進來）
     const must = [
       // 左右兩邊要留位子給坐在旁邊的人（臉在桌緣外面一點）
-      { p: new THREE.Vector3(portrait ? -12.4 : -19, 0.8, 0) }, { p: new THREE.Vector3(portrait ? 12.4 : 19, 0.8, 0) },
+      { p: new THREE.Vector3(portrait ? -12.4 : -17.6, 0.8, 0) }, { p: new THREE.Vector3(portrait ? 12.4 : 17.6, 0.8, 0) },
       { p: new THREE.Vector3(-13.4, 0.8, 14.0) }, { p: new THREE.Vector3(13.4, 0.8, 14.0) },
-      { p: new THREE.Vector3(0, 0.8, -14.3), maxY: portrait ? 0.4 : 0.4 },
     ];
+    // 上面只留到對面那位的頭頂（立牌面向鏡頭，頭頂沿著鏡頭的「上」方向長出去）
+    const sp = CHAR_SPOT[2], hh = CHAR_ART.bobo.h * 0.97;
+    const topBar = 1 - 2 * 56 / h;
+    must.push({ p: new THREE.Vector3(sp.x, sp.y + hh * Math.cos(elev), sp.z - hh * Math.sin(elev)), maxY: topBar });
     cam.setViewOffset(w, h, 0, this.hudH / 2, w, h);
     const fits = d => {
       cam.position.set(0, Math.sin(elev) * d, Math.cos(elev) * d).add(target);
@@ -966,15 +970,13 @@ export class TableView {
       const file = CHAR_FILES[faces?.[r]];
       if (!file) continue;
       const art = CHAR_ART[file];
-      const tex = charTexture(file);
+      const tex = charTexture(file + SEAT_VIEW[r]);
       const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.04, toneMapped: false, fog: false });
       const m = new THREE.Mesh(charGeo, mat);
-      // 圖裡的人要轉向桌子中間：左邊座位的人要面向右、右邊的面向左
-      const flip = (r === 1 && art.facing === 1) || (r === 3 && art.facing === -1) ? -1 : 1;
       const fit = () => {
         const img = tex.image;
         const aspect = img && img.width ? img.width / img.height : 0.85;
-        m.scale.set(art.h * aspect * flip, art.h, 1);
+        m.scale.set(art.h * aspect, art.h, 1);
         m.userData.base = m.scale.clone();
       };
       // 圖還沒載好就晚一點再算比例
@@ -1054,7 +1056,7 @@ export class TableView {
         const up = new THREE.Vector3(0, 1, 0).applyQuaternion(c.quaternion);
         const topY = 1 - 2 * 52 / this.H;
         const headIn = f => c.position.clone().addScaledVector(up, base.y * f * 0.98).project(this.camera).y <= topY;
-        let f = r !== 2 ? (narrow ? 0.78 : 0.84) : 1;
+        let f = r !== 2 && narrow ? 0.82 : 1;
         if (!headIn(f)) {
           let lo = 0.4, hi = f;
           for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; if (headIn(mid)) lo = mid; else hi = mid; }
