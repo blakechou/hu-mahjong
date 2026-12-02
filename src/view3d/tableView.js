@@ -39,9 +39,9 @@ const CHAR_ART = {
 // 相對座位 1 右、2 對面、3 左：立牌底部（椅腳踩在地板）的位置
 const FLOOR = -6;
 const CHAR_SPOT = {
-  1: new THREE.Vector3(18.2, FLOOR, -2.0),
-  2: new THREE.Vector3(0.3, FLOOR, -17.5),
-  3: new THREE.Vector3(-18.2, FLOOR, -2.0),
+  1: new THREE.Vector3(14.2, FLOOR, -6.5),
+  2: new THREE.Vector3(0.3, FLOOR, -13.4),
+  3: new THREE.Vector3(-14.2, FLOOR, -6.5),
 };
 // 有角色時名牌的位置（在人旁邊，不要擋到臉）
 const TAG_SPOT = {
@@ -60,6 +60,8 @@ function charTexture(file) {
   return charTex.get(file);
 }
 const charGeo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+// 房間與角色畫在第一層，畫完清掉深度再畫桌子和牌：桌子永遠蓋在人前面
+const BACK_LAYER = 1;
 
 function faceMat(t, renderer) {
   // 牌面不上亮光漆：反光會讓花色看起來霧霧的
@@ -203,6 +205,8 @@ export class TableView {
     d.shadow.bias = -0.0004;
     d.shadow.normalBias = 0.02;
     this.scene.add(d);
+    // 燈光兩個圖層（房間＋角色、桌子）都要照
+    for (const l of [this.hemi, this.warm, d]) l.layers.enableAll();
     this.hud.add(new THREE.AmbientLight(0xffffff, 0.55));
     const hd = new THREE.DirectionalLight(0xffffff, 1.25);
     hd.position.set(-0.5, 1, 0.35);
@@ -292,6 +296,7 @@ export class TableView {
     if (this.sceneGroup) this.scene.remove(this.sceneGroup);
     const sc = buildScene(id);
     this.sceneGroup = sc.group;
+    sc.group.traverse(o => o.layers.set(BACK_LAYER));
     this.scene.add(sc.group);
     this.scene.background = new THREE.Color(sc.background);
     this.hemi.color.set(sc.hemi[0]);
@@ -354,12 +359,12 @@ export class TableView {
     const elev = THREE.MathUtils.degToRad(portrait ? 60 : 45);
     const target = new THREE.Vector3(0, 0, portrait ? -3.4 : -3.6);
     const must = [
-      new THREE.Vector3(portrait ? -12.4 : -14.8, 0.8, 0), new THREE.Vector3(portrait ? 12.4 : 14.8, 0.8, 0),
+      new THREE.Vector3(portrait ? -12.4 : -12.6, 0.8, 0), new THREE.Vector3(portrait ? 12.4 : 12.6, 0.8, 0),
       new THREE.Vector3(-13.4, 0.8, 14.0), new THREE.Vector3(13.4, 0.8, 14.0),
     ];
     // 對面那位的頭頂：立牌面向鏡頭，所以頭頂是沿著鏡頭的「上」方向往上長
     const headH = CHAR_ART.bobo.h * (portrait ? 0.92 : 0.97);
-    must.push(new THREE.Vector3(0, FLOOR + headH * Math.cos(elev), -17.5 - headH * Math.sin(elev)));
+    must.push(new THREE.Vector3(0, FLOOR + headH * Math.cos(elev), -13.4 - headH * Math.sin(elev)));
     cam.setViewOffset(w, h, 0, this.hudH / 2, w, h);
     const fits = d => {
       cam.position.set(0, Math.sin(elev) * d, Math.cos(elev) * d).add(target);
@@ -974,7 +979,7 @@ export class TableView {
       fit();
       m.position.copy(CHAR_SPOT[r]);
       m.userData.seat = r;
-      m.renderOrder = 1;
+      m.layers.set(BACK_LAYER);
       this.charGroup.add(m);
       this.charSeats.add(r);
     }
@@ -983,7 +988,7 @@ export class TableView {
   /** 某家名牌在畫面上的位置（像素） */
   seatScreenPos(k) {
     const v = this.charSeats.has(k)
-      ? (k !== 2 && this.W < this.H ? new THREE.Vector3(Math.sign(TAG_SPOT[k].x) * 11, 0.8, -6) : TAG_SPOT[k].clone())
+      ? (this.W < this.H ? (k === 2 ? new THREE.Vector3(6.5, 1.2, -13.6) : new THREE.Vector3(Math.sign(TAG_SPOT[k].x) * 11, 0.8, -6)) : TAG_SPOT[k].clone())
       : new THREE.Vector3(0, 1.8, 12.4).applyAxisAngle(new THREE.Vector3(0, 1, 0), k * Math.PI / 2);
     v.project(this.camera);
     return { x: (v.x + 1) / 2 * this.W, y: (1 - v.y) / 2 * this.H };
@@ -1036,14 +1041,23 @@ export class TableView {
       const r = c.userData.seat;
       if (r !== 2) {
         const narrow = this.W < this.H;
-        c.position.x = Math.sign(CHAR_SPOT[r].x) * (narrow ? 14.6 : Math.abs(CHAR_SPOT[r].x));
+        c.position.x = Math.sign(CHAR_SPOT[r].x) * (narrow ? 12.6 : Math.abs(CHAR_SPOT[r].x));
         c.position.z = narrow ? -13.5 : CHAR_SPOT[r].z;
         if (c.userData.base) c.scale.copy(c.userData.base).multiplyScalar(narrow ? 0.78 : 1);
       }
     }
     const r = this.renderer;
     r.clear();
-    r.render(this.scene, this.camera);
+    const cam = this.camera;
+    cam.layers.set(BACK_LAYER);
+    r.render(this.scene, cam);
+    r.clearDepth();
+    cam.layers.set(0);
+    // 背景是純色時 three.js 每次 render 都會清畫面，第二層先拿掉
+    const bg = this.scene.background;
+    this.scene.background = null;
+    r.render(this.scene, cam);
+    this.scene.background = bg;
     r.clearDepth();
     // 手牌不套用電影色調，牌面顏色才鮮明
     r.toneMapping = THREE.NoToneMapping;
