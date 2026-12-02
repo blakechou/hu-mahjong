@@ -1,7 +1,7 @@
 // 連線對局：房主端（HostSession）與玩家端（ClientSession）
 import { openRoom, joinRoom, randomCode, cleanCode } from './room.js';
 import { TableHost } from '../game/host.js';
-import { PERSONAS, aiPersonas } from '../ai/personas.js';
+import { PERSONAS, aiPersonas, shuffledIds } from '../ai/personas.js';
 
 const PING_MS = 4000;
 const LOST_MS = 15000;
@@ -49,6 +49,7 @@ export class HostSession {
     this.hud = hud;
     this.name = name;
     this.stakes = stakes;
+    this.order = shuffledIds(); // 空位由哪些角色補上（大廳和開打時一致）
     this.seats = [{ kind: 'host', name, face }, null, null, null];
     this.started = false;
   }
@@ -141,11 +142,14 @@ export class HostSession {
   }
 
   lobbyInfo() {
-    const pool = aiPersonas(this.seats.filter(s => s?.face).map(s => s.face));
+    const pool = this.aiPool();
     return this.seats.map(s => (s
       ? { name: s.name, kind: s.kind === 'host' ? 'host' : s.connected ? 'human' : 'away' }
       : { name: (pool.shift() || PERSONAS.lin).short, kind: 'ai' }));
   }
+
+  /** 空位要補的電腦角色（避開玩家選的） */
+  aiPool() { return aiPersonas(this.seats.filter(s => s?.face).map(s => s.face), this.order); }
 
   showLobby() {
     if (this.started) return;
@@ -157,11 +161,12 @@ export class HostSession {
   start() {
     this.started = true;
     this.hud.hideLobby();
+    const pool = this.aiPool();
     const seats = this.seats.map((s, k) => {
       if (k === 0) return { kind: 'local', name: this.name, face: s.face, sink: localSink(this.ui) };
       if (s && s.conn) return { kind: 'remote', name: s.name, face: s.face, sink: remoteSink(s.conn) };
       if (s) return { kind: 'ai', name: s.name, face: s.face };  // 開始前就斷線的人
-      return { kind: 'ai' };
+      return { kind: 'ai', personaId: pool.shift()?.id };
     });
     // 開始前就斷線的人由電腦代打，回來還能接手
     this.host = new TableHost({ seats, timed: seats.some(s => s.kind === 'remote'), stakes: this.stakes });

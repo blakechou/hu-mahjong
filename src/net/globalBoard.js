@@ -8,7 +8,7 @@ export const BOARD_CONFIG = {
 };
 
 const TABLE = 'scores';
-const FACES = ['abo', 'azhu', 'lin', 'qi'];
+const FACES = ['abo', 'azhu', 'lin', 'qi', 'mie'];
 export const STAKE_IDS = ['100-50', '300-100', '500-200'];
 
 export const globalBoardReady = () => !!(BOARD_CONFIG.url && BOARD_CONFIG.key);
@@ -43,7 +43,13 @@ export async function submitScore({ name, face, money, stakes }) {
     money: Math.max(-200000, Math.min(200000, Math.round(money))),
     stakes: STAKE_IDS.includes(stakes) ? stakes : null,
   };
-  await call(TABLE, { method: 'POST', headers: headers({ Prefer: 'return=minimal' }), body: JSON.stringify(row) });
+  try {
+    await call(TABLE, { method: 'POST', headers: headers({ Prefer: 'return=minimal' }), body: JSON.stringify(row) });
+  } catch (e) {
+    // 資料庫還不認得新角色的話，先不帶頭像送一次
+    if (!row.face) throw e;
+    await call(TABLE, { method: 'POST', headers: headers({ Prefer: 'return=minimal' }), body: JSON.stringify({ ...row, face: null }) });
+  }
   // 比我多錢的有幾筆 → 名次
   const res = await call(`${TABLE}?select=money&money=gt.${row.money}`, { method: 'HEAD', headers: headers({ Prefer: 'count=exact' }) });
   const total = Number((res.headers.get('content-range') || '').split('/')[1]);

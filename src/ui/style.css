@@ -144,7 +144,7 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit
 .card h2 .hu { color: var(--red); }
 .card .sub { margin: 4px 0 14px; color: #6b5640; }
 .card .round { margin: 0; font-family: var(--serif); color: #8a6a3a; font-weight: 700; }
-.cast { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 4px 0 12px; }
+.cast { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 4px 0 12px; }
 .cast div { display: flex; justify-content: space-between; background: #efe2c2; border-radius: 10px; padding: 8px 12px; }
 .cast b { font-family: var(--serif); }
 .cast span { color: #6b5640; font-size: 14px; }
@@ -307,7 +307,7 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit
   display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 7px; cursor: pointer;
   background: #efe2c2; border: 2px solid transparent; border-radius: 12px; font: inherit; color: var(--ink);
 }
-.cast .char img { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; border: 2px solid #c9b48a; }
+.cast .char img { width: min(54px, 100%); aspect-ratio: 1; height: auto; border-radius: 50%; object-fit: cover; border: 2px solid #c9b48a; }
 .cast .char .emo { display: none; }
 .cast .char b { font-family: var(--serif); font-size: 15px; }
 .cast .char span { font-size: 10.5px; color: #6b5640; line-height: 1.2; }

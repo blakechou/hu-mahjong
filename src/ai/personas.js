@@ -1,4 +1,4 @@
-// 四位牌友的牌風參數（老皮、1K、柏柏、阿祺）（同一套 AI，參數不同）
+// 五位牌友的牌風參數（老皮、1K、柏柏、阿祺、咩咩）（同一套 AI，參數不同）
 //   bigHand  做大牌傾向：越高越願意為了清一色／混一色／碰碰胡放慢速度
 //   call     吃碰積極度：越高越常吃碰
 //   defense  防守：有人可能聽牌時，越高越會改打安全牌
@@ -20,15 +20,26 @@ export const PERSONAS = {
     id: 'qi', name: '阿祺', short: '阿祺',
     bigHand: 0.6, call: 0.55, defense: 0.45, think: 650,
   },
+  mie: {
+    id: 'mie', name: '咩咩', short: '咩咩',
+    bigHand: 0.35, call: 0.7, defense: 0.6, think: 600,
+  },
 };
 
 // 可以選的角色（順序就是選角畫面的順序）
-export const PERSONA_LIST = [PERSONAS.abo, PERSONAS.azhu, PERSONAS.lin, PERSONAS.qi];
-export const CHAR_BLURB = { abo: '穩穩仔做大牌', azhu: '手腳緊、嘴閣較緊', lin: '防守滴水不漏', qi: '笑笑仔，膽量大' };
+export const PERSONA_LIST = [PERSONAS.abo, PERSONAS.azhu, PERSONAS.lin, PERSONAS.qi, PERSONAS.mie];
+export const CHAR_BLURB = { abo: '穩穩仔做大牌', azhu: '手腳緊、嘴閣較緊', lin: '防守滴水不漏', qi: '笑笑仔，膽量大', mie: '甜甜笑，偷偷胡' };
 
-/** 玩家選走的角色以外，依序分給電腦 */
-export function aiPersonas(taken) {
-  return PERSONA_LIST.filter(p => !taken.includes(p.id));
+/** 角色順序洗亂（每將由誰上桌隨機決定） */
+export function shuffledIds(rand = Math.random) {
+  const ids = PERSONA_LIST.map(p => p.id);
+  for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+  return ids;
+}
+
+/** 玩家選走的角色以外，照 order 的順序分給電腦（沒給 order 就隨機） */
+export function aiPersonas(taken, order = shuffledIds()) {
+  return order.filter(id => !taken.includes(id)).map(id => PERSONAS[id]);
 }
 
 // 座位 1 下家、2 對家、3 上家

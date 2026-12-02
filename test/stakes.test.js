@@ -22,7 +22,10 @@ test('選角色：電腦用玩家沒選的角色；聊天會送給每一家', ()
   const sink = { chat: (k, t) => got.push([k, t]), state() {}, event() {}, say() {}, expr() {}, sticker() {}, result() {}, final() {}, roundStart() {} };
   const host = new TableHost({ seats: [{ kind: 'local', name: '我', face: 'qi', sink }, { kind: 'ai' }, { kind: 'ai' }, { kind: 'ai' }] });
   assert.equal(START_MONEY, 5000);
-  assert.deepEqual(host.faces(), ['qi', 'abo', 'azhu', 'lin']);
+  const faces = host.faces();
+  assert.equal(faces[0], 'qi');
+  assert.equal(new Set(faces).size, 4);
+  assert.ok(faces.slice(1).every(f => ['abo', 'azhu', 'lin', 'mie'].includes(f)));
   host.talk = () => {};
   host.chat(0, '  哈囉<b>  ');
   assert.deepEqual(got, [[0, '哈囉<b>']]);

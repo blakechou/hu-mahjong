@@ -39,8 +39,13 @@ export class TableHost {
   constructor({ seats, timed = false, stakes = null, startMoney = START_MONEY }) {
     // pid：玩家編號（不會變）；抓位之後座位會重排
     const taken = seats.filter(s => s.face).map(s => s.face);
-    const pool = aiPersonas(taken);
-    this.seats = seats.map((s, k) => ({ ...s, pid: k, persona: s.kind === 'ai' ? pool.shift() || PERSONAS.lin : null, takeover: false }));
+    // 房主那邊先決定好的（大廳已經顯示給大家看了）就照用，其他的從剩下的角色隨機挑
+    const fixed = seats.map(s => (s.kind === 'ai' && PERSONAS[s.personaId] ? s.personaId : null));
+    const pool = aiPersonas([...taken, ...fixed.filter(Boolean)]);
+    this.seats = seats.map((s, k) => ({
+      ...s, pid: k, takeover: false,
+      persona: s.kind === 'ai' ? (fixed[k] ? PERSONAS[fixed[k]] : pool.shift() || PERSONAS.lin) : null,
+    }));
     this.stakes = stakes;
     this.startMoney = startMoney;
     this.timed = timed;
