@@ -27,6 +27,15 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      # 瀏覽器會把首頁快取 10 分鐘：舊首頁還指著上一版的 js/css，
+      # 所以把線上那一版的檔案也一起放進來，部署後打開才不會變成沒樣式的白畫面
+      - name: Keep previous assets
+        run: |
+          base=https://blakechou.github.io/hu-mahjong
+          for a in $(curl -fsSL "$base/" | grep -oE 'assets/[A-Za-z0-9._-]+\.(js|css)' | sort -u); do
+            [ -f "dist/$a" ] || curl -fsSL "$base/$a" -o "dist/$a" || true
+          done
+          ls dist/assets
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
