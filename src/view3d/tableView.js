@@ -357,27 +357,30 @@ export class TableView {
     // 鏡頭：整張桌子＋坐在旁邊的人＋對面那位的頭都要看得到（像在桌邊坐著看過去）
     const portrait = w < h;
     const elev = THREE.MathUtils.degToRad(portrait ? 60 : 45);
-    const target = new THREE.Vector3(0, 0, portrait ? -3.4 : -3.6);
+    const target = new THREE.Vector3(0, 0, 0);
+    // 以桌子為主：左右桌緣、靠自己那邊的桌角都要在畫面裡，
+    // 對面桌緣最高只到畫面上方約 1/4 處，上面留給對面那位的臉（人會自己縮放塞進來）
     const must = [
-      new THREE.Vector3(portrait ? -12.4 : -12.6, 0.8, 0), new THREE.Vector3(portrait ? 12.4 : 12.6, 0.8, 0),
-      new THREE.Vector3(-13.4, 0.8, 14.0), new THREE.Vector3(13.4, 0.8, 14.0),
+      { p: new THREE.Vector3(portrait ? -12.4 : -12.6, 0.8, 0) }, { p: new THREE.Vector3(portrait ? 12.4 : 12.6, 0.8, 0) },
+      { p: new THREE.Vector3(-13.4, 0.8, 14.0) }, { p: new THREE.Vector3(13.4, 0.8, 14.0) },
+      { p: new THREE.Vector3(0, 0.8, -14.3), maxY: portrait ? 0.4 : 0.4 },
     ];
-    // 對面那位的頭頂：立牌面向鏡頭，所以頭頂是沿著鏡頭的「上」方向往上長
-    const headH = CHAR_ART.bobo.h * (portrait ? 0.92 : 0.97);
-    must.push(new THREE.Vector3(0, FLOOR + headH * Math.cos(elev), -13.4 - headH * Math.sin(elev)));
     cam.setViewOffset(w, h, 0, this.hudH / 2, w, h);
     const fits = d => {
       cam.position.set(0, Math.sin(elev) * d, Math.cos(elev) * d).add(target);
       cam.lookAt(target);
       cam.updateProjectionMatrix();
       cam.updateMatrixWorld();
-      // 靠近自己的桌緣可以被手牌蓋掉一點
-      const bottom = -1 + 2 * (this.hudH * 0.2) / h;
-      return must.every(p => { const q = p.clone().project(cam); return Math.abs(q.x) <= 1 && q.y <= 0.99 && q.y >= bottom; });
+      // 靠近自己的桌緣可以躲到手牌後面（自己打出去的牌在桌子中間偏下，不會被擋）
+      const bottom = -1 - 2 * (this.hudH * 0.35) / h;
+      return must.every(({ p, maxY = 0.99 }) => { const q = p.clone().project(cam); return Math.abs(q.x) <= 1 && q.y <= maxY && q.y >= bottom; });
     };
-    let lo = 10, hi = 140;
-    for (let i = 0; i < 28; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
-    const dist = hi;
+    // 對準點前後挪，找出桌子能放最大的那個
+    const minDist = () => { let lo = 8, hi = 160; for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; } return hi; };
+    let best = { d: Infinity, z: 0 };
+    for (let z = -8; z <= 6; z += 0.5) { target.z = z; const d = minDist(); if (d < best.d) best = { d, z }; }
+    target.z = best.z;
+    const dist = best.d;
     fits(dist);
     this.camDist = dist;
     if (this.scene.fog) { this.scene.fog.near = dist + 14; this.scene.fog.far = dist + 60; }
@@ -1037,13 +1040,26 @@ export class TableView {
     }
     for (const c of this.charGroup.children) {
       c.quaternion.copy(this.camera.quaternion);
-      // 直向手機：左右兩位縮小一點、坐到對面的兩個桌角，才不會被螢幕邊切掉
+      // 直向手機：左右兩位坐到對面的兩個桌角，才不會被螢幕邊切掉
       const r = c.userData.seat;
+      const narrow = this.W < this.H;
       if (r !== 2) {
-        const narrow = this.W < this.H;
         c.position.x = Math.sign(CHAR_SPOT[r].x) * (narrow ? 12.6 : Math.abs(CHAR_SPOT[r].x));
         c.position.z = narrow ? -13.5 : CHAR_SPOT[r].z;
-        if (c.userData.base) c.scale.copy(c.userData.base).multiplyScalar(narrow ? 0.78 : 1);
+      }
+      // 人的大小跟著畫面調：頭頂要留在畫面裡（上面還有一條狀態列）
+      const base = c.userData.base;
+      if (base) {
+        const up = new THREE.Vector3(0, 1, 0).applyQuaternion(c.quaternion);
+        const topY = 1 - 2 * 52 / this.H;
+        const headIn = f => c.position.clone().addScaledVector(up, base.y * f * 0.98).project(this.camera).y <= topY;
+        let f = narrow && r !== 2 ? 0.78 : 1;
+        if (!headIn(f)) {
+          let lo = 0.4, hi = f;
+          for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; if (headIn(mid)) lo = mid; else hi = mid; }
+          f = lo;
+        }
+        c.scale.copy(base).multiplyScalar(f);
       }
     }
     const r = this.renderer;
