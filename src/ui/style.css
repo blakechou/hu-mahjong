@@ -382,3 +382,6 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit
 @media (max-width: 420px) { .cast .char span { display: none; } }
 .stk-opt b, .stk-opt small { white-space: nowrap; }
 @media (max-width: 420px) { .stk-opt b { font-size: 15px; } .stk-opt small { font-size: 9.5px; } }
+.board-tabs { display: flex; justify-content: center; gap: 6px; margin: 6px 0 2px; }
+.board-tabs button { font: inherit; font-weight: 700; padding: 6px 16px; border-radius: 999px; border: 2px solid #c9b48a; background: #efe2c2; color: var(--ink); cursor: pointer; }
+.board-tabs button.on { background: var(--red); color: #fff3c8; border-color: var(--gold); }

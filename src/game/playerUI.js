@@ -5,6 +5,7 @@ import { sfx } from '../ui/audio.js';
 import { INTRO } from './host.js';
 import { STICKERS, LinePicker } from './lines.js';
 import { addRecord } from '../ui/board.js';
+import { globalBoardReady, submitScore } from '../net/globalBoard.js';
 import { discardAdvice, describeDiscard, currentWaits, shantenAfterCall, shantenText, roundFromView } from './coach.js';
 
 const MELD_SHOUT = { chi: '吃！', pon: '碰！', minkan: '槓！', kakan: '槓！', ankan: '暗槓！' };
@@ -423,6 +424,13 @@ export class PlayerUI {
       mine = addRecord({ name: p.names[k], face: this.meta?.faces?.[k], money: p.scores[k], stakes: st ? `${st.base}／${st.perTai}` : '' });
     }
     this.hud.showFinal({ ...p, mine, onAgain: this.again ? () => this.again() : null });
+    // 共用排行榜：送出去，回來再顯示全服名次
+    if (k != null && p.scores && globalBoardReady()) {
+      this.hud.setBoardNote('上傳到全服排行榜…');
+      submitScore({ name: p.names[k], face: this.meta?.faces?.[k], money: p.scores[k], stakes: this.meta?.stakes?.id })
+        .then(rank => this.hud.setBoardNote(rank ? `全服排行榜第 ${rank} 名！` : '已上傳到全服排行榜'))
+        .catch(() => this.hud.setBoardNote('全服排行榜暫時連不上，先記在本機'));
+    }
   }
 
   chat(k, text) { this.hud.chat(this.rel(k), text); }

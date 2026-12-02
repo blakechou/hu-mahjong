@@ -8,6 +8,9 @@ import { Confetti } from './effects.js';
 import { PERSONA_LIST, CHAR_BLURB } from '../ai/personas.js';
 import { STAKES } from '../core/scoring.js';
 import { loadBoard } from './board.js';
+import { globalBoardReady, fetchTop } from '../net/globalBoard.js';
+
+const STAKE_TEXT = { '100-50': '100／50', '300-100': '300／100', '500-200': '500／200' };
 
 export const money = n => `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-US')}`;
 
@@ -426,16 +429,35 @@ export class Hud {
     if (onAgain) el.querySelector('.again').onclick = () => { el.classList.add('hidden'); onAgain(); };
   }
 
-  /** 排行榜（存在這台裝置上） */
-  showBoard() {
+  /** 一將結束畫面上的排行榜名次提示 */
+  setBoardNote(text) {
+    const el = this.resultEl.querySelector('.board-note');
+    if (el) el.textContent = text;
+  }
+
+  /** 排行榜：全服（大家共用）／本機 */
+  showBoard(tab = globalBoardReady() ? 'global' : 'local') {
     const el = this.root.querySelector('.board');
-    const list = loadBoard();
-    const rows = list.length
-      ? list.map((r, i) => `<li class="${i < 3 ? `top${i + 1}` : ''}"><i>${['🥇', '🥈', '🥉'][i] || i + 1}</i><span class="bf">${portraitSVG(r.face) || ''}</span><span class="bn"><b>${escapeHtml(r.name)}</b><small>${escapeHtml(r.stakes || '')}・${escapeHtml(r.date || '')}</small></span><b class="${r.money <= 0 ? 'down' : ''}">${money(r.money)}</b></li>`).join('')
-      : '<li class="empty">還沒有紀錄，打完一將就會上榜</li>';
-    el.innerHTML = `<div class="card"><h2>🏆 排行榜</h2><p class="sub">一將打完身上剩多少錢（這台裝置）</p><ol class="leader">${rows}</ol><button class="btn primary ok">好</button></div>`;
+    const row = (r, i) => `<li class="${i < 3 ? `top${i + 1}` : ''}"><i>${['🥇', '🥈', '🥉'][i] || i + 1}</i><span class="bf">${portraitSVG(r.face) || ''}</span><span class="bn"><b>${escapeHtml(r.name)}</b><small>${escapeHtml(r.stakes || '')}${r.date ? `・${escapeHtml(r.date)}` : ''}</small></span><b class="${r.money <= 0 ? 'down' : ''}">${money(r.money)}</b></li>`;
+    const empty = '<li class="empty">還沒有紀錄，打完一將就會上榜</li>';
+    const tabs = globalBoardReady()
+      ? `<div class="board-tabs"><button class="${tab === 'global' ? 'on' : ''}" data-tab="global">🌏 全服</button><button class="${tab === 'local' ? 'on' : ''}" data-tab="local">📱 本機</button></div>`
+      : '';
+    const sub = tab === 'global' ? '所有玩家一將打完身上剩多少錢' : '一將打完身上剩多少錢（這台裝置）';
+    el.innerHTML = `<div class="card"><h2>🏆 排行榜</h2>${tabs}<p class="sub">${sub}</p><ol class="leader"></ol><button class="btn primary ok">好</button></div>`;
     el.classList.remove('hidden');
     el.querySelector('.ok').onclick = () => el.classList.add('hidden');
+    el.querySelectorAll('.board-tabs button').forEach(b => b.onclick = () => this.showBoard(b.dataset.tab));
+    const ol = el.querySelector('.leader');
+    if (tab === 'local') { const list = loadBoard(); ol.innerHTML = list.length ? list.map(row).join('') : empty; return; }
+    ol.innerHTML = '<li class="empty">載入中…</li>';
+    fetchTop(20).then(list => {
+      if (!ol.isConnected) return;
+      ol.innerHTML = list.length ? list.map((r, i) => {
+        const d = new Date(r.created_at);
+        return row({ ...r, stakes: STAKE_TEXT[r.stakes] || '', date: Number.isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}/${d.getDate()}` }, i);
+      }).join('') : empty;
+    }).catch(() => { if (ol.isConnected) ol.innerHTML = '<li class="empty">全服排行榜暫時連不上，稍後再試</li>'; });
   }
 
   /** 有人輸光：「輸到脫褲」大字＋褲子雨 */
