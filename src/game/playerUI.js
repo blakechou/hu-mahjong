@@ -4,6 +4,7 @@ import { tileName } from '../core/tiles.js';
 import { sfx } from '../ui/audio.js';
 import { INTRO } from './host.js';
 import { STICKERS, LinePicker } from './lines.js';
+import { addRecord } from '../ui/board.js';
 import { discardAdvice, describeDiscard, currentWaits, shantenAfterCall, shantenText, roundFromView } from './coach.js';
 
 const MELD_SHOUT = { chi: '吃！', pon: '碰！', minkan: '槓！', kakan: '槓！', ankan: '暗槓！' };
@@ -74,7 +75,7 @@ export class PlayerUI {
     this.view.render({ ...rv, label: meta.label });
     this.hud.update({
       dealer: rv.dealer, streak: v.streak, scores: this.rotArr(meta.scores), turn: rv.turn,
-      label: `${meta.label}　剩 ${Math.max(0, v.remaining)} 張`, phase: v.phase,
+      label: `${meta.label}　剩 ${Math.max(0, v.remaining)} 張${meta.stakes ? `　底 ${meta.stakes.base}／${meta.stakes.perTai}` : ''}`, phase: v.phase,
     });
   }
 
@@ -201,7 +202,7 @@ export class PlayerUI {
     this.view.render({ ...rv, label: meta.label });
     this.hud.update({
       dealer: rv.dealer, streak: v.streak, scores: this.rotArr(meta.scores), turn: rv.turn,
-      label: `${meta.label}　剩 ${Math.max(0, v.remaining)} 張`, phase: v.phase,
+      label: `${meta.label}　剩 ${Math.max(0, v.remaining)} 張${meta.stakes ? `　底 ${meta.stakes.base}／${meta.stakes.perTai}` : ""}`, phase: v.phase,
     });
 
     const acts = v.actions || [];
@@ -311,7 +312,8 @@ export class PlayerUI {
 
   /** 柏柏在桌上（是電腦）的話，他的相對座位 */
   linSeat() {
-    const i = this.meta?.faces.indexOf('lin');
+    // 自己選了柏柏的話，就沒有人教了
+    const i = this.meta?.faces.findIndex((f, k) => f === 'lin' && k !== this.mySeat);
     return i >= 0 ? i : null;
   }
 
@@ -370,6 +372,7 @@ export class PlayerUI {
         break;
       case 'flower': this.hud.shout(R(ev.seat), '補花'); sfx.flower(PAN[R(ev.seat)]); break;
       case 'kakanDeclare': this.hud.shout(R(ev.seat), '槓！'); break;
+      case 'busted': this.hud.busted(ev.seats.map(R)); break;
       case 'end': {
         const r = ev.result;
         this.view.setInteractive(false);
@@ -412,6 +415,15 @@ export class PlayerUI {
   }
 
   final(p) {
-    this.hud.showFinal({ ...p, onAgain: this.again ? () => this.again() : null });
+    // 記到排行榜（自己的那份）
+    const k = this.mySeat;
+    let mine = null;
+    if (k != null && p.scores) {
+      const st = this.meta?.stakes;
+      mine = addRecord({ name: p.names[k], face: this.meta?.faces?.[k], money: p.scores[k], stakes: st ? `${st.base}／${st.perTai}` : '' });
+    }
+    this.hud.showFinal({ ...p, mine, onAgain: this.again ? () => this.again() : null });
   }
+
+  chat(k, text) { this.hud.chat(this.rel(k), text); }
 }

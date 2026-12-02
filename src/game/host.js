@@ -5,7 +5,7 @@ import { Match } from '../core/match.js';
 import { toCounts } from '../core/tiles.js';
 import { shanten } from '../core/hand.js';
 import { decideTurn, decideClaim } from '../ai/ai.js';
-import { SEAT_PERSONAS, PERSONAS } from '../ai/personas.js';
+import { PERSONAS, aiPersonas } from '../ai/personas.js';
 import { LinePicker, STICKERS } from './lines.js';
 
 const CLAIM_DELAY = 380;
@@ -13,6 +13,9 @@ const AFTER_CALL_DELAY = 650;
 const TALK_GAP = 2500;
 const IDLE_FIRST = 15000, IDLE_SECOND = 35000;
 const RESULT_DELAY = 1800;
+const BUSTED_DELAY = 3200; // 「輸到脫褲」特效播完再出結算
+export const START_MONEY = 5000;
+const CHAT_GAP = 1200;
 // 連線對局的思考時間
 export const LIMITS = { turn: 40000, firstTurn: 60000, claim: 15000, roll: 15000 };
 // 開局動畫的時間（房主等這麼久才開始打，畫面那邊照這個時間播）
@@ -21,19 +24,25 @@ export const DEAL_MS = INTRO.dice + INTRO.dealStep * INTRO.dealSteps + INTRO.tai
 
 const EXPR = {
   start: 'normal', call: 'proud', tenpai: 'proud', tsumo: 'laugh', ron: 'laugh', dealIn: 'upset',
-  otherWin: 'upset', draw: 'normal', idle: 'normal', taunted: 'upset',
+  otherWin: 'upset', draw: 'normal', idle: 'normal', taunted: 'upset', reply: 'laugh', busted: 'upset',
 };
-const STICKY = new Set(['tsumo', 'ron', 'dealIn', 'otherWin']);
+const STICKY = new Set(['tsumo', 'ron', 'dealIn', 'otherWin', 'busted']);
 const pickOne = arr => arr[Math.floor(Math.random() * arr.length)];
 
 export class TableHost {
   /**
    * seats: [{ kind:'local'|'remote'|'ai', name, sink }]
+   *   face：玩家選的角色 id（電腦會用剩下的角色）
    * timed: 是否限制思考時間（連線時開啟）
+   * stakes: { base, perTai } 底／台
    */
-  constructor({ seats, timed = false }) {
+  constructor({ seats, timed = false, stakes = null, startMoney = START_MONEY }) {
     // pid：玩家編號（不會變）；抓位之後座位會重排
-    this.seats = seats.map((s, k) => ({ ...s, pid: k, persona: SEAT_PERSONAS[k], takeover: false }));
+    const taken = seats.filter(s => s.face).map(s => s.face);
+    const pool = aiPersonas(taken);
+    this.seats = seats.map((s, k) => ({ ...s, pid: k, persona: s.kind === 'ai' ? pool.shift() || PERSONAS.lin : null, takeover: false }));
+    this.stakes = stakes;
+    this.startMoney = startMoney;
     this.timed = timed;
     this.token = 0;
     this.lines = new LinePicker();
@@ -52,7 +61,7 @@ export class TableHost {
   names() {
     return this.seats.map(s => (s.kind === 'ai' && !s.takeover ? s.persona.short : s.takeover ? `${s.name}(代打)` : s.name));
   }
-  faces() { return this.seats.map((s, k) => (this.isCharacter(k) ? s.persona.id : null)); }
+  faces() { return this.seats.map((s, k) => (this.isCharacter(k) ? s.persona.id : s.face || null)); }
   sinks() { return this.seats.map((s, k) => ({ k, sink: s.sink })).filter(x => x.sink); }
   each(fn) { for (const { k, sink } of this.sinks()) fn(sink, k); }
 
@@ -105,7 +114,8 @@ export class TableHost {
     const next = [];
     this.seats.forEach((s, k) => { next[winds[k]] = s; });
     this.seats = next;
-    this.match = new Match({ firstDealer: 0 });
+    this.match = new Match({ firstDealer: 0, stakes: this.stakes, startMoney: this.startMoney });
+    this.busted = new Set();
     this.later(() => this.startRound(), INTRO.seatDraw);
   }
 
@@ -229,6 +239,7 @@ export class TableHost {
       scores: m.scores.slice(),
       names: this.names(),
       faces: this.faces(),
+      stakes: this.stakes,
       deadlineIn: this.deadline ? Math.max(0, this.deadline - Date.now()) : null,
       intro: this.intro || null,
       timed: this.timed,
@@ -331,7 +342,29 @@ export class TableHost {
     this.over = st.over;
     this.lastResult = { result: res, label, names: this.names(), scores: this.match.scores.slice(), dealer, over: st.over };
     this.waitingNext = true;
-    this.each(s => s.result(this.lastResult));
+    // 有人輸光：先播「輸到脫褲」，再出結算（錢可以變負的，照樣打到一將結束）
+    const broke = this.all().filter(k => this.match.scores[k] <= 0 && !this.busted.has(this.seats[k].pid));
+    broke.forEach(k => this.busted.add(this.seats[k].pid));
+    if (broke.length) {
+      this.each(s => s.event({ type: 'busted', seats: broke, names: this.names() }));
+      for (const k of broke) if (this.isCharacter(k)) this.talk(k, 'busted', { force: true, delay: 1800 });
+      this.later(() => this.each(s => s.result(this.lastResult)), BUSTED_DELAY);
+    } else this.each(s => s.result(this.lastResult));
+  }
+
+  /** 聊天：送給每一家；電腦有時候會回一句 */
+  chat(pid, text) {
+    const k = this.seatOf(pid);
+    const s = this.seats[k];
+    if (!s) return;
+    const msg = String(text == null ? '' : text).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').trim().slice(0, 40);
+    if (!msg) return;
+    const now = Date.now();
+    if (s.lastChat && now - s.lastChat < CHAT_GAP) return; // 防洗版
+    s.lastChat = now;
+    this.each(sink => sink.chat?.(k, msg));
+    const chars = this.all().filter(q => q !== k && this.isCharacter(q));
+    if (chars.length && Math.random() < 0.55) this.talk(pickOne(chars), 'reply', { force: true, delay: 1300 + Math.random() * 900 });
   }
 
   /** 房主按「下一局」 */

@@ -4,6 +4,7 @@ import { Hud } from './ui/hud.js';
 import { PlayerUI } from './game/playerUI.js';
 import { TableHost } from './game/host.js';
 import { HostSession, ClientSession, localSink } from './net/session.js';
+import { stakesOf } from './core/scoring.js';
 
 const DEFAULT_NAMES = ['你', '老皮', '1K', '柏柏'];
 const DEFAULT_FACES = [null, 'abo', 'azhu', 'lin'];
@@ -45,7 +46,7 @@ async function boot() {
 
   hud.onMenu({
     // 單機：自己＋三位電腦街坊
-    solo(name) {
+    solo(name, opts) {
       let host;
       ui = new PlayerUI(view, hud, {
         send: a => host.act(0, a),
@@ -57,17 +58,20 @@ async function boot() {
       hookSettings();
       host = new TableHost({
         seats: [
-          { kind: 'local', name: name === '雀友' ? '你' : name, sink: localSink(ui) },
+          { kind: 'local', name: name === '雀友' ? '你' : name, face: opts.face, sink: localSink(ui) },
           { kind: 'ai' }, { kind: 'ai' }, { kind: 'ai' },
         ],
+        stakes: stakesOf(opts.stakes),
       });
+      hud.onChat = text => host.chat(0, text);
       window.__host = host;
       window.__ui = ui;
       host.newMatch();
     },
     // 開房間
-    async host(name) {
-      const session = new HostSession({ hud, name });
+    async host(name, opts) {
+      const session = new HostSession({ hud, name, face: opts.face, stakes: stakesOf(opts.stakes) });
+      hud.onChat = text => session.host?.chat(0, text);
       ui = new PlayerUI(view, hud, {
         send: a => session.host?.act(0, a),
         sendSticker: (to, id) => session.host?.sticker(0, to, id),
@@ -87,8 +91,9 @@ async function boot() {
       window.__session = session;
     },
     // 加入房間
-    async join(code, name) {
+    async join(code, name, opts) {
       const session = new ClientSession({ hud });
+      hud.onChat = text => session.send({ t: 'chat', text });
       ui = new PlayerUI(view, hud, {
         send: a => session.send({ t: 'act', a }),
         sendSticker: (to, id) => session.send({ t: 'sticker', to, id }),
@@ -97,7 +102,7 @@ async function boot() {
       hookSettings();
       hud.notice('連線中…', '取消', () => { location.href = location.pathname; });
       try {
-        await session.join(code, name, ui);
+        await session.join(code, name, ui, opts.face);
         hud.hideNotice();
       } catch (e) {
         hud.notice(`加入失敗：${e.message || e}`, '好');

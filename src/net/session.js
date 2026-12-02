@@ -1,7 +1,7 @@
 // 連線對局：房主端（HostSession）與玩家端（ClientSession）
 import { openRoom, joinRoom, randomCode, cleanCode } from './room.js';
 import { TableHost } from '../game/host.js';
-import { SEAT_PERSONAS } from '../ai/personas.js';
+import { PERSONAS, aiPersonas } from '../ai/personas.js';
 
 const PING_MS = 4000;
 const LOST_MS = 15000;
@@ -19,6 +19,7 @@ export function localSink(ui) {
     result: p => ui.result(p),
     final: p => ui.final(p),
     roundStart: () => ui.roundStart(),
+    chat: (k, text) => ui.chat(k, text),
   };
 }
 
@@ -34,6 +35,7 @@ function remoteSink(conn) {
     result: p => send({ t: 'result', p }),
     final: p => send({ t: 'final', p }),
     roundStart: () => send({ t: 'roundStart' }),
+    chat: (k, text) => send({ t: 'chat', k, text }),
   };
 }
 
@@ -43,10 +45,11 @@ const cleanAction = a => (a && typeof a === 'object'
 
 // ======================= 房主 =======================
 export class HostSession {
-  constructor({ hud, name }) {
+  constructor({ hud, name, face = null, stakes = null }) {
     this.hud = hud;
     this.name = name;
-    this.seats = [{ kind: 'host', name }, null, null, null];
+    this.stakes = stakes;
+    this.seats = [{ kind: 'host', name, face }, null, null, null];
     this.started = false;
   }
 
@@ -79,6 +82,7 @@ export class HostSession {
     if (m.t === 'act') this.host?.act(k, cleanAction(m.a));
     else if (m.t === 'sticker') this.host?.sticker(k, Number(m.to), String(m.id));
     else if (m.t === 'roll') this.host?.roll(k);
+    else if (m.t === 'chat') this.host?.chat(k, m.text);
     else if (m.t === 'leave') conn.close();
   }
 
@@ -103,7 +107,10 @@ export class HostSession {
     const free = [1, 2, 3].find(i => !this.seats[i]);
     if (free == null) { conn.send({ t: 'reject', why: '房間已經滿了' }); setTimeout(() => conn.close(), 300); return; }
     const t = randomCode(16);
-    this.seats[free] = { kind: 'human', name, token: t, conn, connected: true };
+    // 選的角色已經有人用了，就不帶頭像
+    const want = typeof m.face === 'string' && PERSONAS[m.face] ? m.face : null;
+    const face = want && !this.seats.some(s => s && s.face === want) ? want : null;
+    this.seats[free] = { kind: 'human', name, token: t, conn, connected: true, face };
     conn.seat = free;
     conn.send({ t: 'welcome', seat: free, token: t, code: this.code });
     this.showLobby();
@@ -134,9 +141,10 @@ export class HostSession {
   }
 
   lobbyInfo() {
-    return this.seats.map((s, i) => (s
+    const pool = aiPersonas(this.seats.filter(s => s?.face).map(s => s.face));
+    return this.seats.map(s => (s
       ? { name: s.name, kind: s.kind === 'host' ? 'host' : s.connected ? 'human' : 'away' }
-      : { name: SEAT_PERSONAS[i].short, kind: 'ai' }));
+      : { name: (pool.shift() || PERSONAS.lin).short, kind: 'ai' }));
   }
 
   showLobby() {
@@ -150,13 +158,13 @@ export class HostSession {
     this.started = true;
     this.hud.hideLobby();
     const seats = this.seats.map((s, k) => {
-      if (k === 0) return { kind: 'local', name: this.name, sink: localSink(this.ui) };
-      if (s && s.conn) return { kind: 'remote', name: s.name, sink: remoteSink(s.conn) };
-      if (s) return { kind: 'ai', name: s.name };  // 開始前就斷線的人
-      return { kind: 'ai', name: SEAT_PERSONAS[k].short };
+      if (k === 0) return { kind: 'local', name: this.name, face: s.face, sink: localSink(this.ui) };
+      if (s && s.conn) return { kind: 'remote', name: s.name, face: s.face, sink: remoteSink(s.conn) };
+      if (s) return { kind: 'ai', name: s.name, face: s.face };  // 開始前就斷線的人
+      return { kind: 'ai' };
     });
     // 開始前就斷線的人由電腦代打，回來還能接手
-    this.host = new TableHost({ seats, timed: seats.some(s => s.kind === 'remote') });
+    this.host = new TableHost({ seats, timed: seats.some(s => s.kind === 'remote'), stakes: this.stakes });
     seats.forEach((s, k) => { if (k > 0 && this.seats[k] && s.kind === 'ai') this.host.seats[k].takeover = true; });
     for (const s of this.seats) if (s?.conn?.open) s.conn.send({ t: 'start' });
     this.host.newMatch();
@@ -177,7 +185,7 @@ export class ClientSession {
     this.leaving = false;
   }
 
-  async join(code, name, ui) {
+  async join(code, name, ui, face = null) {
     this.code = cleanCode(code);
     this.ui = ui;
     const { peer, conn } = await joinRoom(this.code);
@@ -189,7 +197,7 @@ export class ClientSession {
     conn.on('close', () => this.lost());
     this.lastSeen = Date.now();
     this.watch = setInterval(() => { if (Date.now() - this.lastSeen > LOST_MS) this.lost(); }, 2000);
-    conn.send({ t: 'hello', name, token });
+    conn.send({ t: 'hello', name, token, face });
   }
 
   send(m) { if (this.conn?.open) this.conn.send(m); }
@@ -218,6 +226,7 @@ export class ClientSession {
       case 'result': ui.result(m.p); break;
       case 'final': ui.final(m.p); break;
       case 'roundStart': ui.roundStart(); break;
+      case 'chat': ui.chat(m.k, m.text); break;
     }
   }
 

@@ -8,6 +8,14 @@ import {
 export const BASE = 100;   // 底
 export const PER_TAI = 20; // 每台
 
+// 可以選的底／台（元）
+export const STAKES = [
+  { id: '100-50', base: 100, perTai: 50 },
+  { id: '300-100', base: 300, perTai: 100 },
+  { id: '500-200', base: 500, perTai: 200 },
+];
+export const stakesOf = id => STAKES.find(s => s.id === id) || STAKES[0];
+
 /**
  * 計算胡牌的台數。
  * @param w 胡牌資料
@@ -147,14 +155,14 @@ export const dealerTai = streak => 1 + 2 * streak;
 
 /**
  * 結算：回傳每家輸贏分數。
- * res = { winner, from (放槍者；自摸時為 null), tai, dealer, streak }
+ * res = { winner, from (放槍者；自摸時為 null), tai, dealer, streak, base?, perTai? }
  * 莊家胡牌、或莊家放槍／被自摸時，該筆加上莊家台。
  */
 export function settle(res) {
   const delta = [0, 0, 0, 0];
   const dTai = dealerTai(res.streak || 0);
   const pay = (payer, extraTai) => {
-    const amount = BASE + (res.tai + extraTai) * PER_TAI;
+    const amount = (res.base ?? BASE) + (res.tai + extraTai) * (res.perTai ?? PER_TAI);
     delta[payer] -= amount;
     delta[res.winner] += amount;
   };

@@ -5,6 +5,11 @@ import { portraitSVG } from './portraits.js';
 import { SCENES } from '../view3d/scenes.js';
 import { SKINS } from '../view3d/skins.js';
 import { Confetti } from './effects.js';
+import { PERSONA_LIST, CHAR_BLURB } from '../ai/personas.js';
+import { STAKES } from '../core/scoring.js';
+import { loadBoard } from './board.js';
+
+export const money = n => `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-US')}`;
 
 const SETTINGS_KEY = 'hu-mahjong-settings';
 export function loadSettings() {
@@ -49,6 +54,10 @@ export class Hud {
         <button class="btn close">好</button>
       </div>
       <button class="iconbtn sticker-btn" title="嗆聲">💬</button>
+      <button class="iconbtn chat-btn" title="聊天">聊</button>
+      <form class="chatbar hidden"><input class="chat-input" maxlength="40" placeholder="說點什麼…" autocomplete="off" enterkeyhint="send"><button class="btn primary chat-send" type="submit">送出</button></form>
+      <div class="modal board hidden"></div>
+      <div class="busted-layer"></div>
       <button class="iconbtn sort-btn" title="理牌：照順序排好">理</button>
       <div class="panel stickers hidden">
         <div class="grid">${STICKERS.map(st => `<button class="stk" data-id="${st.id}"><span>${st.icon}</span>${st.text}</button>`).join('')}</div>
@@ -67,18 +76,18 @@ export class Hud {
         <div class="card">
           <h1>胡麻將</h1>
           <p class="sub">巷仔口的牌桌，三缺一，就等你</p>
-          <div class="cast">
-            <div><b>老皮</b><span>穩穩仔做大牌</span></div>
-            <div><b>1K</b><span>手腳緊、嘴閣較緊</span></div>
-            <div><b>柏柏</b><span>防守滴水不漏</span></div>
-          </div>
+          <p class="pick-label">選你的角色 <small>其他三位會坐上牌桌</small></p>
+          <div class="cast">${PERSONA_LIST.map(p => `<button class="char" data-id="${p.id}">${portraitSVG(p.id)}<b>${p.name}</b><span>${CHAR_BLURB[p.id]}</span></button>`).join('')}</div>
+          <p class="pick-label">底／台 <small>每人起始 $5,000</small></p>
+          <div class="stakes-pick">${STAKES.map(s => `<button class="stk-opt" data-id="${s.id}"><b>${s.base}／${s.perTai}</b><small>底 ${s.base}・每台 ${s.perTai}</small></button>`).join('')}</div>
           <label class="namebox">你的名字 <input class="myname" maxlength="8" placeholder="雀友"></label>
           <button class="btn primary start">單人遊戲</button>
           <div class="mp">
             <button class="btn host">開房間</button>
             <div class="joinrow"><input class="code" maxlength="6" placeholder="房號" autocapitalize="off" autocomplete="off"><button class="btn join">加入</button></div>
           </div>
-          <p class="mp-note">連線對戰：開房間後把房號或連結傳給朋友，空位由電腦補上</p>
+          <p class="mp-note">連線對戰：開房間後把房號或連結傳給朋友，空位由電腦補上（底台照房主選的）</p>
+          <button class="btn pass board-btn">🏆 排行榜</button>
         </div>
       </div>`;
     this.tags = [...root.querySelectorAll('.tag')];
@@ -92,6 +101,7 @@ export class Hud {
     this.settings = loadSettings();
     this.bindSettings();
     this.bindStickers();
+    this.bindChat();
     this.root.querySelector('.sort-btn').onclick = () => this.onSortHand?.();
   }
 
@@ -219,12 +229,25 @@ export class Hud {
     };
     const room = new URLSearchParams(location.search).get('room');
     if (room) { codeEl.value = room; t.querySelector('.join').classList.add('primary'); }
-    t.querySelector('.start').onclick = () => { this.hideTitle(); solo(name()); };
-    t.querySelector('.host').onclick = () => host(name());
+    // 選角色、選底台（記住上次的選擇）
+    let pick = {};
+    try { pick = JSON.parse(localStorage.getItem('hu-mahjong-pick') || '{}'); } catch (e) { /* 無痕模式 */ }
+    const opts = { face: PERSONA_LIST.some(p => p.id === pick.face) ? pick.face : 'qi', stakes: STAKES.some(s => s.id === pick.stakes) ? pick.stakes : STAKES[0].id };
+    const mark = () => {
+      t.querySelectorAll('.char').forEach(b => b.classList.toggle('on', b.dataset.id === opts.face));
+      t.querySelectorAll('.stk-opt').forEach(b => b.classList.toggle('on', b.dataset.id === opts.stakes));
+      try { localStorage.setItem('hu-mahjong-pick', JSON.stringify(opts)); } catch (e) { /* 無痕模式 */ }
+    };
+    t.querySelectorAll('.char').forEach(b => b.onclick = () => { opts.face = b.dataset.id; mark(); });
+    t.querySelectorAll('.stk-opt').forEach(b => b.onclick = () => { opts.stakes = b.dataset.id; mark(); });
+    mark();
+    t.querySelector('.board-btn').onclick = () => this.showBoard();
+    t.querySelector('.start').onclick = () => { this.hideTitle(); solo(name(), { ...opts }); };
+    t.querySelector('.host').onclick = () => host(name(), { ...opts });
     t.querySelector('.join').onclick = () => {
       const code = codeEl.value.trim().toLowerCase();
       if (!code) return codeEl.focus();
-      join(code, name());
+      join(code, name(), { ...opts });
     };
   }
 
@@ -311,7 +334,9 @@ export class Hud {
     this.root.querySelector('.label').textContent = label;
     this.tags.forEach((el, k) => {
       el.querySelector('.wind').textContent = WIND[(k - dealer + 4) % 4];
-      el.querySelector('.score').textContent = scores[k] > 0 ? `+${scores[k]}` : String(scores[k]);
+      const sc = el.querySelector('.score');
+      sc.textContent = money(scores[k]);
+      sc.classList.toggle('broke', scores[k] <= 0);
       el.querySelector('.badge').textContent = k === dealer ? (streak ? `莊 連${streak}` : '莊') : '';
       el.classList.toggle('active', turn === k && phase !== 'end');
     });
@@ -366,11 +391,11 @@ export class Hud {
       body = `<ul class="tai">${items.map(i => `<li><span>${i.name}</span><b>${i.tai} 台</b></li>`).join('')}</ul>
         <p class="total">共 ${total} 台</p>${note}`;
     }
-    const rows = names.map((n, k) => `<tr><td>${n}</td><td class="${result.delta[k] > 0 ? 'up' : result.delta[k] < 0 ? 'down' : ''}">${result.delta[k] > 0 ? '+' : ''}${result.delta[k]}</td><td>${scores[k]}</td></tr>`).join('');
+    const rows = names.map((n, k) => `<tr><td>${n}</td><td class="${result.delta[k] > 0 ? 'up' : result.delta[k] < 0 ? 'down' : ''}">${result.delta[k] > 0 ? '+' : ''}${money(result.delta[k])}</td><td class="${scores[k] <= 0 ? 'down' : ''}">${money(scores[k])}</td></tr>`).join('');
     el.innerHTML = `<div class="card">
       <p class="round">${label}</p>
       ${head}${body}
-      <table class="scores"><tr><th></th><th>這局</th><th>總分</th></tr>${rows}</table>
+      <table class="scores"><tr><th></th><th>這局</th><th>身上</th></tr>${rows}</table>
       <div class="result-btns">
         <button class="btn peek">看牌桌</button>
         ${onNext ? `<button class="btn primary next">${over ? '看總成績' : '下一局'}</button>` : ''}
@@ -384,20 +409,91 @@ export class Hud {
     if (onNext) el.querySelector('.next').onclick = () => { el.classList.add('hidden'); onNext(); };
   }
 
-  showFinal({ names, scores, onAgain }) {
+  showFinal({ names, scores, onAgain, mine }) {
     names = names.map(escapeHtml);
     const el = this.resultEl;
     const order = [0, 1, 2, 3].sort((a, b) => scores[b] - scores[a]);
     el.innerHTML = `<div class="card">
       <h2>一將結束</h2>
-      <ol class="rank">${order.map((k, i) => `<li class="${i === 0 ? 'first' : ''}"><span>${names[k]}</span><b>${scores[k] > 0 ? '+' : ''}${scores[k]}</b></li>`).join('')}</ol>
+      <ol class="rank">${order.map((k, i) => `<li class="${i === 0 ? 'first' : ''}${scores[k] <= 0 ? ' broke' : ''}"><span>${names[k]}${scores[k] <= 0 ? ' 👖' : ''}</span><b>${money(scores[k])}</b></li>`).join('')}</ol>
+      ${mine != null ? `<p class="board-note">${mine > 0 ? `你這將排在排行榜第 ${mine} 名！` : '已記錄到排行榜'}</p>` : ''}
+      <button class="btn pass board-btn">🏆 排行榜</button>
       ${onAgain ? '<button class="btn primary again">再一將！</button>' : '<p class="wait">等房主決定要不要再一將…</p>'}
     </div>`;
     el.classList.remove('hidden');
     this.backBtn.classList.add('hidden');
+    el.querySelector('.board-btn').onclick = () => this.showBoard();
     if (onAgain) el.querySelector('.again').onclick = () => { el.classList.add('hidden'); onAgain(); };
   }
+
+  /** 排行榜（存在這台裝置上） */
+  showBoard() {
+    const el = this.root.querySelector('.board');
+    const list = loadBoard();
+    const rows = list.length
+      ? list.map((r, i) => `<li class="${i < 3 ? `top${i + 1}` : ''}"><i>${['🥇', '🥈', '🥉'][i] || i + 1}</i><span class="bf">${portraitSVG(r.face) || ''}</span><span class="bn"><b>${escapeHtml(r.name)}</b><small>${escapeHtml(r.stakes || '')}・${escapeHtml(r.date || '')}</small></span><b class="${r.money <= 0 ? 'down' : ''}">${money(r.money)}</b></li>`).join('')
+      : '<li class="empty">還沒有紀錄，打完一將就會上榜</li>';
+    el.innerHTML = `<div class="card"><h2>🏆 排行榜</h2><p class="sub">一將打完身上剩多少錢（這台裝置）</p><ol class="leader">${rows}</ol><button class="btn primary ok">好</button></div>`;
+    el.classList.remove('hidden');
+    el.querySelector('.ok').onclick = () => el.classList.add('hidden');
+  }
+
+  /** 有人輸光：「輸到脫褲」大字＋褲子雨 */
+  busted(seats) {
+    const layer = this.root.querySelector('.busted-layer');
+    const who = seats.map(k => escapeHtml(this.names[k])).join('、');
+    const el = document.createElement('div');
+    el.className = 'busted';
+    el.innerHTML = `<div class="b-flash"></div><div class="b-who">${who}</div><div class="b-words">${[...'輸到脫褲'].map((c, i) => `<span style="--i:${i}">${c}</span>`).join('')}</div><div class="b-sub">錢輸光了！還是可以繼續打到這將結束</div>`;
+    layer.appendChild(el);
+    // 褲子、紙鈔從天上掉下來
+    for (let i = 0; i < 26; i++) {
+      const p = document.createElement('i');
+      p.className = 'b-rain';
+      p.textContent = i % 3 ? '👖' : '💸';
+      p.style.left = `${Math.random() * 100}%`;
+      p.style.animationDelay = `${0.3 + Math.random() * 1.4}s`;
+      p.style.fontSize = `${26 + Math.random() * 30}px`;
+      el.appendChild(p);
+    }
+    this.root.classList.add('quake');
+    setTimeout(() => this.root.classList.remove('quake'), 700);
+    this.onUi?.('lose');
+    seats.forEach(k => this.setExpr(k, 'upset', 4000));
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 500); }, 3000);
+  }
+
+  /** 聊天：輸入框 */
+  bindChat() {
+    const btn = this.root.querySelector('.chat-btn');
+    const bar = this.root.querySelector('.chatbar');
+    const input = bar.querySelector('.chat-input');
+    btn.onclick = () => {
+      bar.classList.toggle('hidden');
+      if (!bar.classList.contains('hidden')) input.focus();
+    };
+    bar.onsubmit = e => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      const now = Date.now();
+      if (this.lastChat && now - this.lastChat < 1200) return;
+      this.lastChat = now;
+      this.onChat?.(text);
+      input.value = '';
+      bar.classList.add('hidden');
+      input.blur();
+    };
+    input.addEventListener('keydown', e => { if (e.key === 'Escape') { bar.classList.add('hidden'); input.blur(); } });
+  }
+
+  /** 有人講話（聊天）：畫面中央彈出 */
+  chat(seat, text) {
+    this.popText(seat, escapeHtml(text), 'chat', 2400 + String(text).length * 100);
+    this.onUi?.('pop');
+  }
 }
+
 
 export { $ };
 

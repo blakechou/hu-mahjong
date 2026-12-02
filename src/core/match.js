@@ -3,12 +3,14 @@ import { Round } from './round.js';
 import { randomSeed } from './rng.js';
 
 export class Match {
-  constructor({ firstDealer = 0, seedFn = randomSeed } = {}) {
+  /** stakes：{ base, perTai } 底與每台；startMoney：每人起始金額 */
+  constructor({ firstDealer = 0, seedFn = randomSeed, stakes = null, startMoney = 0 } = {}) {
+    this.stakes = stakes;
     this.firstDealer = firstDealer;
     this.dealer = firstDealer;
     this.roundWind = 0; // 0 東風圈 … 3 北風圈
     this.streak = 0;    // 連莊次數
-    this.scores = [0, 0, 0, 0];
+    this.scores = [startMoney, startMoney, startMoney, startMoney];
     this.over = false;
     this.history = [];
     this.seedFn = seedFn;
@@ -23,7 +25,7 @@ export class Match {
 
   newRound() {
     if (this.over) throw new Error('這將已經結束');
-    this.round = new Round({ seed: this.seedFn(), dealer: this.dealer, roundWind: this.roundWind, streak: this.streak });
+    this.round = new Round({ seed: this.seedFn(), dealer: this.dealer, roundWind: this.roundWind, streak: this.streak, stakes: this.stakes });
     return this.round;
   }
 

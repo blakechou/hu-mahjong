@@ -28,7 +28,8 @@ export const RESERVE = 16; // 留 16 張不摸（海底）
 const PRIORITY = { hu: 3, kan: 2, pon: 2, chi: 1, pass: 0 };
 
 export class Round {
-  constructor({ seed = 1, dealer = 0, roundWind = 0, streak = 0 } = {}) {
+  constructor({ seed = 1, dealer = 0, roundWind = 0, streak = 0, stakes = null } = {}) {
+    this.stakes = stakes;
     this.seed = seed;
     this.dealer = dealer;
     this.roundWind = roundWind;
@@ -382,7 +383,7 @@ export class Round {
     const dealerItems = isDealerInvolved
       ? [{ name: '莊家', tai: 1 }, ...(this.streak ? [{ name: `連${this.streak}拉${this.streak}`, tai: 2 * this.streak }] : [])]
       : [];
-    const delta = settle({ winner: p, from, tai: score.total, dealer: this.dealer, streak: this.streak });
+    const delta = settle({ winner: p, from, tai: score.total, dealer: this.dealer, streak: this.streak, ...(this.stakes || {}) });
     this.result = {
       type: 'win', winner: p, from, selfDraw: from == null, tile, special: special || null,
       items: score.items, tai: score.total, dealerItems, dealerTai: dealerTai(this.streak),
