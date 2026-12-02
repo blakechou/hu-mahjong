@@ -39,15 +39,15 @@ const CHAR_ART = {
 // 相對座位 1 右、2 對面、3 左：立牌底部（椅腳踩在地板）的位置
 const FLOOR = -6;
 const CHAR_SPOT = {
-  1: new THREE.Vector3(14.2, FLOOR, -6.5),
+  1: new THREE.Vector3(15.6, FLOOR, -1.0),
   2: new THREE.Vector3(0.3, FLOOR, -13.4),
-  3: new THREE.Vector3(-14.2, FLOOR, -6.5),
+  3: new THREE.Vector3(-15.6, FLOOR, -1.0),
 };
 // 有角色時名牌的位置（在人旁邊，不要擋到臉）
 const TAG_SPOT = {
-  1: new THREE.Vector3(17.0, -2.6, 5.4),
+  1: new THREE.Vector3(16.4, -1.2, 5.2),
   2: new THREE.Vector3(9.4, 7.0, -18),
-  3: new THREE.Vector3(-17.0, -2.6, 5.4),
+  3: new THREE.Vector3(-16.4, -1.2, 5.2),
 };
 const charTex = new Map();
 function charTexture(file) {
@@ -361,7 +361,8 @@ export class TableView {
     // 以桌子為主：左右桌緣、靠自己那邊的桌角都要在畫面裡，
     // 對面桌緣最高只到畫面上方約 1/4 處，上面留給對面那位的臉（人會自己縮放塞進來）
     const must = [
-      { p: new THREE.Vector3(portrait ? -12.4 : -12.6, 0.8, 0) }, { p: new THREE.Vector3(portrait ? 12.4 : 12.6, 0.8, 0) },
+      // 左右兩邊要留位子給坐在旁邊的人（臉在桌緣外面一點）
+      { p: new THREE.Vector3(portrait ? -12.4 : -19, 0.8, 0) }, { p: new THREE.Vector3(portrait ? 12.4 : 19, 0.8, 0) },
       { p: new THREE.Vector3(-13.4, 0.8, 14.0) }, { p: new THREE.Vector3(13.4, 0.8, 14.0) },
       { p: new THREE.Vector3(0, 0.8, -14.3), maxY: portrait ? 0.4 : 0.4 },
     ];
@@ -1053,7 +1054,7 @@ export class TableView {
         const up = new THREE.Vector3(0, 1, 0).applyQuaternion(c.quaternion);
         const topY = 1 - 2 * 52 / this.H;
         const headIn = f => c.position.clone().addScaledVector(up, base.y * f * 0.98).project(this.camera).y <= topY;
-        let f = narrow && r !== 2 ? 0.78 : 1;
+        let f = r !== 2 ? (narrow ? 0.78 : 0.84) : 1;
         if (!headIn(f)) {
           let lo = 0.4, hi = f;
           for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; if (headIn(mid)) lo = mid; else hi = mid; }
