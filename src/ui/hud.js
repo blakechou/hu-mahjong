@@ -8,7 +8,7 @@ import { Confetti } from './effects.js';
 
 const SETTINGS_KEY = 'hu-mahjong-settings';
 export function loadSettings() {
-  const def = { coach: true, talk: true, stickers: true, sound: true, voice: true, scene: 'lounge', skin: 'jade' };
+  const def = { coach: true, talk: true, stickers: true, sound: true, scene: 'lounge', skin: 'jade' };
   try {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
     // 舊版預設的素雅茶室換成新的木頭包廂（只換一次）
@@ -44,7 +44,6 @@ export class Hud {
         <label><input type="checkbox" data-k="talk"> 角色台詞</label>
         <label><input type="checkbox" data-k="stickers"> 嗆聲貼圖</label>
         <label><input type="checkbox" data-k="sound"> 音效</label>
-        <label><input type="checkbox" data-k="voice"> 角色語音 <small>喊牌、台詞會唸出來</small></label>
         <div class="pick"><span>場景</span>${SCENES.map(x => `<button data-k="scene" data-v="${x.id}">${x.name}</button>`).join('')}</div>
         <div class="pick"><span>牌背</span>${SKINS.map(x => `<button data-k="skin" data-v="${x.id}"><i style="background:${x.color}"></i>${x.name}</button>`).join('')}</div>
         <button class="btn close">好</button>
@@ -55,7 +54,7 @@ export class Hud {
         <div class="grid">${STICKERS.map(st => `<button class="stk" data-id="${st.id}"><span>${st.icon}</span>${st.text}</button>`).join('')}</div>
         <div class="targets hidden"><span>丟給：</span>${[1, 2, 3].map(k => `<button class="btn tgt" data-seat="${k}">${names[k]}</button>`).join('')}</div>
       </div>
-      <div class="danmaku-layer"></div>
+      <div class="pop-layer"></div>
       <div class="coachbar"></div>
       <div class="tip"></div>
       <div class="actions"></div>
@@ -152,13 +151,12 @@ export class Hud {
     });
   }
 
-  /** 嗆聲貼圖：在畫面中央以大彈幕出現 */
+  /** 嗆聲貼圖：從天而降砸在畫面中央 */
   throwSticker(from, to, st) {
     const esc = x => String(x).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-    this.danmaku(from, `<i class="dm-icon">${st.icon}</i>${esc(st.text)} <small>→ ${esc(this.names[to])}</small>`, 'sticker');
+    this.popText(from, `<i class="pop-icon">${st.icon}</i>${esc(st.text)}<small>→ ${esc(this.names[to])}</small>`, 'slam', 2400);
     this.onUi?.('whoosh');
-    setTimeout(() => this.onUi?.('pop'), 300);
-    this.onSpeak?.(from, st.text, false);
+    setTimeout(() => this.onUi?.('pop'), 220);
   }
 
   /** 換表情；ms 之後回到平常（0 表示不回復） */
@@ -184,33 +182,22 @@ export class Hud {
     if (big) setTimeout(() => this.confetti.burst(window.innerWidth / 2, window.innerHeight * 0.45, 120), 250);
   }
 
-  /** 角色說話：彈幕從畫面中央飄過 */
+  /** 角色說話：在畫面中央彈出 */
   say(seat, text) {
-    this.danmaku(seat, text);
-    this.onSpeak?.(seat, text, false);
+    const esc = x => String(x).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    this.popText(seat, esc(text), 'talk', 1800 + text.length * 110);
   }
 
-  /** 中央彈幕：頭像＋名字＋內容，從右飄到左；同時好幾則就分到不同排 */
-  danmaku(seat, html, kind = '') {
-    const layer = this.danmakuEl || (this.danmakuEl = this.root.querySelector('.danmaku-layer'));
+  /** 中央彈出的對話卡：頭像＋名字＋內容；同時好幾張就往上疊，最多 3 張 */
+  popText(seat, html, kind, ms) {
+    const layer = this.popEl || (this.popEl = this.root.querySelector('.pop-layer'));
     const el = document.createElement('div');
-    el.className = `danmaku ${kind}`;
-    const face = this.faces[seat] ? `<span class="dm-face">${portraitSVG(this.faces[seat])}</span>` : '';
-    el.innerHTML = `${face}<b class="dm-name">${this.names[seat]}</b><span class="dm-text"></span>`;
-    el.querySelector('.dm-text').innerHTML = html;
-    // 排：畫面中央附近 3 排，找最早空出來的那排
-    const now = performance.now();
-    this.lanes ||= [0, 0, 0];
-    const order = [1, 0, 2];
-    const lane = order.find(i => this.lanes[i] <= now) ?? order.reduce((a, b) => (this.lanes[a] <= this.lanes[b] ? a : b));
-    el.style.top = `calc(${[34, 44, 54][lane]}% - 20px)`;
+    el.className = `pop ${kind}`;
+    const face = this.faces[seat] ? `<span class="pop-face">${portraitSVG(this.faces[seat])}</span>` : '';
+    el.innerHTML = `${face}<div class="pop-body"><b class="pop-name">${this.names[seat]}</b><div class="pop-text">${html}</div></div>`;
     layer.appendChild(el);
-    const W = window.innerWidth, w = el.offsetWidth;
-    const speed = Math.max(170, W / 6); // 每秒幾 px
-    const dur = (W + w) / speed * 1000;
-    this.lanes[lane] = now + (w + 60) / speed * 1000;
-    const a = el.animate([{ transform: `translateX(${W}px)` }, { transform: `translateX(${-w - 20}px)` }], { duration: dur, easing: 'linear' });
-    a.onfinish = () => el.remove();
+    while (layer.children.length > 3) layer.firstElementChild.remove();
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 350); }, ms);
   }
 
   /** 教學提示列（手牌上方，常駐） */
@@ -331,7 +318,7 @@ export class Hud {
   }
 
   /** 某家喊聲：碰！吃！胡！在頭像旁邊蹦出大字 */
-  shout(seat, text, kind = '', voice = true) {
+  shout(seat, text, kind = '') {
     const b = this.tags[seat].querySelector('.bubble');
     b.textContent = text;
     b.className = 'bubble';
@@ -339,7 +326,6 @@ export class Hud {
     b.className = `bubble show ${kind}`;
     clearTimeout(b._t);
     b._t = setTimeout(() => { b.className = 'bubble'; }, kind === 'big' ? 2600 : 1500);
-    if (voice) this.onSpeak?.(seat, text, true);
   }
 
   tip(text) {

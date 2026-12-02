@@ -38,6 +38,8 @@ const CHAR_ART = {
   bobo: { h: 17.8 },
 };
 const SEAT_VIEW = { 1: '-L', 2: '', 3: '-R' };
+// 對面那位離鏡頭遠、看起來比較小，放大一點補回來（以桌面高度為準放大，桌面仍在手肘）
+const SEAT_SCALE = { 1: 1, 2: 1.28, 3: 1 };
 const FLOOR = -6.95; // 人放大後地板跟著往下，桌面仍在手肘高度
 const CHAR_SPOT = {
   1: new THREE.Vector3(17.4, FLOOR, -0.5),
@@ -374,7 +376,7 @@ export class TableView {
     } else {
       // 橫向：桌子（含木框）撐滿畫面中間的大框：左右各留約 19% 給旁邊兩位，上面留 20% 給對面那位，
       // 靠自己那邊的桌緣躲到手牌後面
-      const E = TABLE_HALF + 1.3, sideX = 0.62, topY = 0.6;
+      const E = TABLE_HALF + 1.3, sideX = 0.62, topY = 0.52;
       must = [
         { p: new THREE.Vector3(-E, 0.8, -E), maxY: topY, maxX: sideX }, { p: new THREE.Vector3(E, 0.8, -E), maxY: topY, maxX: sideX },
         { p: new THREE.Vector3(-E, 0.8, 11.5), maxX: sideX + 0.02 }, { p: new THREE.Vector3(E, 0.8, 11.5), maxX: sideX + 0.02 },
@@ -986,7 +988,8 @@ export class TableView {
       const fit = () => {
         const img = tex.image;
         const aspect = img && img.width ? img.width / img.height : 0.85;
-        m.scale.set(art.h * aspect, art.h, 1);
+        const hh = art.h * SEAT_SCALE[r];
+        m.scale.set(hh * aspect, hh, 1);
         m.userData.base = m.scale.clone();
       };
       // 圖還沒載好就晚一點再算比例
@@ -994,6 +997,7 @@ export class TableView {
       setTimeout(tryFit, 0);
       fit();
       m.position.copy(CHAR_SPOT[r]);
+      m.position.y = 0.8 - (0.8 - FLOOR) * SEAT_SCALE[r];
       m.userData.seat = r;
       m.layers.set(BACK_LAYER);
       this.charGroup.add(m);

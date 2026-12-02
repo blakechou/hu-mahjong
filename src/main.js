@@ -1,6 +1,5 @@
 import { TableView, setSkin } from './view3d/tableView.js';
 import { sfx } from './ui/audio.js';
-import { voice } from './ui/voice.js';
 import { Hud } from './ui/hud.js';
 import { PlayerUI } from './game/playerUI.js';
 import { TableHost } from './game/host.js';
@@ -26,8 +25,6 @@ async function boot() {
     view.setScene(st.scene);
     setSkin(st.skin);
     sfx.enabled = st.sound;
-    voice.enabled = st.sound && st.voice;
-    if (!voice.enabled) voice.stop();
     if (ui?.v) ui.state(ui.v, ui.meta);
   };
   let ui = null;
@@ -37,13 +34,11 @@ async function boot() {
   };
   apply(hud.settings);
   hud.onUi = kind => sfx[kind]?.();
-  // 角色語音：照名牌上的角色決定聲音
-  hud.onSpeak = (seat, text, urgent) => voice.speak(hud.faces[seat] || 'me', text, urgent);
   hud.onSortHand = () => view.sortHand();
   // 桌邊坐的角色跟著名牌換
   hud.onPlayers = faces => view.setCharacters(faces);
   view.setCharacters(DEFAULT_FACES);
-  document.addEventListener('pointerdown', () => { sfx.unlock(); voice.unlock(); }, { capture: true });
+  document.addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
   view.onFrame = () => hud.placeTags(k => view.seatScreenPos(k), view.hudH);
   hud.setHudHeight(view.hudH);
   window.addEventListener('resize', () => hud.setHudHeight(view.hudH));
