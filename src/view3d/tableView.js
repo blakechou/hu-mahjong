@@ -33,12 +33,12 @@ const faceMats = new Map();
 // 每位都有三個角度：正面（坐對面）、-L 面向左（坐右邊）、-R 面向右（坐左邊）
 // h：立牌高度。照「桌面大約在扶手、手肘的高度」來抓：圖裡扶手約在離地 43% 的地方，桌面離地 6.8
 const CHAR_ART = {
-  laopi: { h: 15.6 },
-  '1k': { h: 15.6 },
-  bobo: { h: 15.6 },
+  laopi: { h: 17.8 },
+  '1k': { h: 17.8 },
+  bobo: { h: 17.8 },
 };
 const SEAT_VIEW = { 1: '-L', 2: '', 3: '-R' };
-const FLOOR = -6;
+const FLOOR = -6.95; // 人放大後地板跟著往下，桌面仍在手肘高度
 const CHAR_SPOT = {
   1: new THREE.Vector3(17.4, FLOOR, -0.5),
   2: new THREE.Vector3(0.3, FLOOR, -17.2),
@@ -357,14 +357,14 @@ export class TableView {
     cam.aspect = w / h;
     // 鏡頭：整張桌子＋坐在旁邊的人＋對面那位的頭都要看得到（像在桌邊坐著看過去）
     const portrait = w < h;
-    const elev = THREE.MathUtils.degToRad(portrait ? 60 : 45);
+    const elev = THREE.MathUtils.degToRad(portrait ? 58 : 40);
     const target = new THREE.Vector3(0, 0, 0);
     // 以桌子為主：左右桌緣、靠自己那邊的桌角都要在畫面裡，
     // 對面桌緣最高只到畫面上方約 1/4 處，上面留給對面那位的臉（人會自己縮放塞進來）
     const must = [
       // 左右兩邊要留位子給坐在旁邊的人（臉在桌緣外面一點）
-      { p: new THREE.Vector3(portrait ? -12.4 : -17.6, 0.8, 0) }, { p: new THREE.Vector3(portrait ? 12.4 : 17.6, 0.8, 0) },
-      { p: new THREE.Vector3(-13.4, 0.8, 14.0) }, { p: new THREE.Vector3(13.4, 0.8, 14.0) },
+      { p: new THREE.Vector3(portrait ? -12.4 : -15.6, 0.8, 0) }, { p: new THREE.Vector3(portrait ? 12.4 : 15.6, 0.8, 0) },
+      { p: new THREE.Vector3(-13.4, 0.8, portrait ? 14.0 : 11.5) }, { p: new THREE.Vector3(13.4, 0.8, portrait ? 14.0 : 11.5) },
     ];
     // 上面只留到對面那位的頭頂（立牌面向鏡頭，頭頂沿著鏡頭的「上」方向長出去）
     const sp = CHAR_SPOT[2], hh = CHAR_ART.bobo.h * 0.97;
@@ -377,7 +377,7 @@ export class TableView {
       cam.updateProjectionMatrix();
       cam.updateMatrixWorld();
       // 靠近自己的桌緣可以躲到手牌後面（自己打出去的牌在桌子中間偏下，不會被擋）
-      const bottom = -1 - 2 * (this.hudH * 0.35) / h;
+      const bottom = -1 - 2 * (this.hudH * 0.55) / h;
       return must.every(({ p, maxY = 0.99 }) => { const q = p.clone().project(cam); return Math.abs(q.x) <= 1 && q.y <= maxY && q.y >= bottom; });
     };
     // 對準點前後挪，找出桌子能放最大的那個
