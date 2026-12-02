@@ -32,21 +32,22 @@ const faceMats = new Map();
 // 坐在桌邊的三位牌友（去背的角色圖，當成永遠面向鏡頭的立牌）
 //   h：在場景裡的高度；facing：圖裡人往哪邊轉（1 向右、-1 向左、0 正面）
 const CHAR_ART = {
-  laopi: { h: 10.4, facing: 1 },
-  '1k': { h: 10.4, facing: -1 },
-  bobo: { h: 10.6, facing: 0 },
+  laopi: { h: 19, facing: 1 },
+  '1k': { h: 19, facing: -1 },
+  bobo: { h: 19, facing: 1 },
 };
-// 相對座位 1 右、2 對面、3 左：立牌底部（手臂靠在桌緣）的位置
+// 相對座位 1 右、2 對面、3 左：立牌底部（椅腳踩在地板）的位置
+const FLOOR = -6;
 const CHAR_SPOT = {
-  1: new THREE.Vector3(15.2, -0.2, -3.2),
-  2: new THREE.Vector3(0.3, -0.3, -15.0),
-  3: new THREE.Vector3(-15.2, -0.2, -3.2),
+  1: new THREE.Vector3(18.2, FLOOR, -2.0),
+  2: new THREE.Vector3(0.3, FLOOR, -17.5),
+  3: new THREE.Vector3(-18.2, FLOOR, -2.0),
 };
 // 有角色時名牌的位置（在人旁邊，不要擋到臉）
 const TAG_SPOT = {
-  1: new THREE.Vector3(15.6, -2.6, 2.4),
-  2: new THREE.Vector3(7.6, 6.2, -15.5),
-  3: new THREE.Vector3(-15.6, -2.6, 2.4),
+  1: new THREE.Vector3(17.0, -2.6, 5.4),
+  2: new THREE.Vector3(9.4, 7.0, -18),
+  3: new THREE.Vector3(-17.0, -2.6, 5.4),
 };
 const charTex = new Map();
 function charTexture(file) {
@@ -351,14 +352,14 @@ export class TableView {
     // 鏡頭：整張桌子＋坐在旁邊的人＋對面那位的頭都要看得到（像在桌邊坐著看過去）
     const portrait = w < h;
     const elev = THREE.MathUtils.degToRad(portrait ? 60 : 45);
-    const target = new THREE.Vector3(0, 0, portrait ? -3.4 : -1.2);
+    const target = new THREE.Vector3(0, 0, portrait ? -3.4 : -3.6);
     const must = [
-      new THREE.Vector3(portrait ? -12.4 : -15.6, 0.8, 0), new THREE.Vector3(portrait ? 12.4 : 15.6, 0.8, 0),
+      new THREE.Vector3(portrait ? -12.4 : -14.8, 0.8, 0), new THREE.Vector3(portrait ? 12.4 : 14.8, 0.8, 0),
       new THREE.Vector3(-13.4, 0.8, 14.0), new THREE.Vector3(13.4, 0.8, 14.0),
     ];
     // 對面那位的頭頂：立牌面向鏡頭，所以頭頂是沿著鏡頭的「上」方向往上長
-    const headH = portrait ? 8.2 : 10.8;
-    must.push(new THREE.Vector3(0, -0.3 + headH * Math.cos(elev), -15 - headH * Math.sin(elev)));
+    const headH = CHAR_ART.bobo.h * (portrait ? 0.92 : 0.97);
+    must.push(new THREE.Vector3(0, FLOOR + headH * Math.cos(elev), -17.5 - headH * Math.sin(elev)));
     cam.setViewOffset(w, h, 0, this.hudH / 2, w, h);
     const fits = d => {
       cam.position.set(0, Math.sin(elev) * d, Math.cos(elev) * d).add(target);
@@ -965,6 +966,7 @@ export class TableView {
         const img = tex.image;
         const aspect = img && img.width ? img.width / img.height : 0.85;
         m.scale.set(art.h * aspect * flip, art.h, 1);
+        m.userData.base = m.scale.clone();
       };
       // 圖還沒載好就晚一點再算比例
       const tryFit = () => { fit(); if (!tex.image?.width && m.parent) setTimeout(tryFit, 120); };
@@ -981,7 +983,7 @@ export class TableView {
   /** 某家名牌在畫面上的位置（像素） */
   seatScreenPos(k) {
     const v = this.charSeats.has(k)
-      ? TAG_SPOT[k].clone().setZ(k !== 2 && this.W < this.H ? -1.5 : TAG_SPOT[k].z)
+      ? (k !== 2 && this.W < this.H ? new THREE.Vector3(Math.sign(TAG_SPOT[k].x) * 11, 0.8, -6) : TAG_SPOT[k].clone())
       : new THREE.Vector3(0, 1.8, 12.4).applyAxisAngle(new THREE.Vector3(0, 1, 0), k * Math.PI / 2);
     v.project(this.camera);
     return { x: (v.x + 1) / 2 * this.W, y: (1 - v.y) / 2 * this.H };
@@ -1030,9 +1032,14 @@ export class TableView {
     }
     for (const c of this.charGroup.children) {
       c.quaternion.copy(this.camera.quaternion);
-      // 直向手機：左右兩位往對面角落坐一點，才不會被螢幕邊切掉
+      // 直向手機：左右兩位縮小一點、坐到對面的兩個桌角，才不會被螢幕邊切掉
       const r = c.userData.seat;
-      if (r !== 2) c.position.z = this.W < this.H ? -8.6 : CHAR_SPOT[r].z;
+      if (r !== 2) {
+        const narrow = this.W < this.H;
+        c.position.x = Math.sign(CHAR_SPOT[r].x) * (narrow ? 14.6 : Math.abs(CHAR_SPOT[r].x));
+        c.position.z = narrow ? -13.5 : CHAR_SPOT[r].z;
+        if (c.userData.base) c.scale.copy(c.userData.base).multiplyScalar(narrow ? 0.78 : 1);
+      }
     }
     const r = this.renderer;
     r.clear();

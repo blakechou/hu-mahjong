@@ -222,7 +222,7 @@ function lazyTex(w, h, drawFn) {
 }
 
 // 牆面：寬 W 單位、高 H 單位，圖那條放在 bandY（離地板）
-const LOUNGE = { backW: 120, H: 46, bandW: 76, bandBottom: 2.6 };
+const LOUNGE = { backW: 170, H: 64, bandW: 110, bandBottom: 0.2 };
 function loungeBack() {
   const { backW, H, bandW, bandBottom } = LOUNGE;
   const ppu = 26, w = Math.round(backW * ppu), h = Math.round(H * ppu);
@@ -336,12 +336,12 @@ export function buildScene(id) {
     const { backW, H } = LOUNGE;
     // 背景圖本身已經打好光，直接照原色貼
     const back = new THREE.Mesh(new THREE.PlaneGeometry(backW, H), new THREE.MeshBasicMaterial({ map: loungeBack(), toneMapped: false, fog: false, color: 0xe8e0d8 }));
-    // 牆要夠後面：對面那位的立牌是往後仰的，頭頂會跑到 z≈-23
-    back.position.set(0, FLOOR_Y + H / 2, -27);
+    // 牆要夠後面：對面那位的立牌是往後仰的，頭頂會跑到 z≈-28
+    back.position.set(0, FLOOR_Y + H / 2, -36);
     group.add(back);
     const sideMat = new THREE.MeshStandardMaterial({ map: loungeSide(), roughness: 0.95, color: 0xa09080 });
     for (const sx of [-1, 1]) {
-      const side = new THREE.Mesh(new THREE.PlaneGeometry(60, H), sideMat);
+      const side = new THREE.Mesh(new THREE.PlaneGeometry(90, H), sideMat);
       side.position.set(sx * backW / 2, FLOOR_Y + H / 2, 9);
       side.rotation.y = -sx * Math.PI / 2;
       group.add(side);
