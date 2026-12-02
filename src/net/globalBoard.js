@@ -3,8 +3,8 @@
 // key 是 Supabase 的 anon public key，本來就是公開給瀏覽器用的；
 // 資料庫那邊用規則限制只能「新增」和「讀取」，不能改、不能刪。
 export const BOARD_CONFIG = {
-  url: '',   // 例：https://xxxxxxxx.supabase.co
-  key: '',   // Project Settings → API → anon public
+  url: 'https://fmhtpryrojdgvujsouiu.supabase.co',
+  key: 'sb_publishable_xPgtBnmTuegtzQbjS6O4zA_M5l0F_Vi',   // API Keys → Publishable key（sb_publishable_…）或舊版 anon public
 };
 
 const TABLE = 'scores';
@@ -14,7 +14,9 @@ export const STAKE_IDS = ['100-50', '300-100', '500-200'];
 export const globalBoardReady = () => !!(BOARD_CONFIG.url && BOARD_CONFIG.key);
 
 function headers(extra = {}) {
-  return { apikey: BOARD_CONFIG.key, Authorization: `Bearer ${BOARD_CONFIG.key}`, 'Content-Type': 'application/json', ...extra };
+  // 舊版 anon key 是 JWT（eyJ 開頭），要同時放在 Authorization；新版 sb_publishable_ 只放 apikey
+  const auth = BOARD_CONFIG.key.startsWith('eyJ') ? { Authorization: `Bearer ${BOARD_CONFIG.key}` } : {};
+  return { apikey: BOARD_CONFIG.key, ...auth, 'Content-Type': 'application/json', ...extra };
 }
 
 async function call(path, opts = {}) {
