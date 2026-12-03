@@ -54,6 +54,9 @@ const TAG_SPOT = {
   2: new THREE.Vector3(9.4, 7.0, -18),
   3: new THREE.Vector3(-16.4, -1.2, 5.2),
 };
+// 直向手機：頭像那一排的高度，以及桌子上方要空出來的高度（像素）
+const PORTRAIT_TAG_Y = 84;
+const PORTRAIT_TOP = 124;
 const charTex = new Map();
 function charTexture(file) {
   if (!charTex.has(file)) {
@@ -382,20 +385,21 @@ export class TableView {
     cam.aspect = w / h;
     // 鏡頭：整張桌子＋坐在旁邊的人＋對面那位的頭都要看得到（像在桌邊坐著看過去）
     const portrait = w < h;
+    // 直向手機：不放人物，三家只用小頭像排在桌子上方，桌子撐滿寬度
+    this.portrait = portrait;
+    this.charGroup.visible = !portrait;
     const elev = THREE.MathUtils.degToRad(portrait ? 58 : 40);
     const target = new THREE.Vector3(0, 0, 0);
     // 以桌子為主：左右桌緣、靠自己那邊的桌角都要在畫面裡，
     // 對面桌緣最高只到畫面上方約 1/4 處，上面留給對面那位的臉（人會自己縮放塞進來）
     let must;
     if (portrait) {
+      // 上面留給頂端資訊列＋三家的頭像那一排
+      const E = TABLE_HALF + 1.3, topY = 1 - 2 * PORTRAIT_TOP / h;
       must = [
-        // 左右兩邊要留位子給坐在旁邊的人（臉在桌緣外面一點）
-        { p: new THREE.Vector3(-12.4, 0.8, 0) }, { p: new THREE.Vector3(12.4, 0.8, 0) },
-        { p: new THREE.Vector3(-13.4, 0.8, 14.0) }, { p: new THREE.Vector3(13.4, 0.8, 14.0) },
+        { p: new THREE.Vector3(-E, 0.8, -E), maxY: topY, maxX: 0.99 }, { p: new THREE.Vector3(E, 0.8, -E), maxY: topY, maxX: 0.99 },
+        { p: new THREE.Vector3(-E, 0.8, 11.5), maxX: 0.99 }, { p: new THREE.Vector3(E, 0.8, 11.5), maxX: 0.99 },
       ];
-      // 上面只留到對面那位的頭頂（立牌面向鏡頭，頭頂沿著鏡頭的「上」方向長出去）
-      const sp = CHAR_SPOT[2], hh = CHAR_ART.bobo.h * 0.97;
-      must.push({ p: new THREE.Vector3(sp.x, sp.y + hh * Math.cos(elev), sp.z - hh * Math.sin(elev)), maxY: 1 - 2 * 56 / h });
     } else {
       // 橫向：桌子（含木框）撐滿畫面中間的大框：左右各留約 19% 給旁邊兩位，上面留 20% 給對面那位，
       // 靠自己那邊的桌緣躲到手牌後面
@@ -1031,8 +1035,10 @@ export class TableView {
 
   /** 某家名牌在畫面上的位置（像素） */
   seatScreenPos(k) {
+    // 直向：三家排成一排在桌子上方（左＝上家、中＝對家、右＝下家）
+    if (this.portrait) return { x: this.W * (k === 2 ? 0.5 : k === 1 ? 0.83 : 0.17), y: PORTRAIT_TAG_Y };
     const v = this.charSeats.has(k)
-      ? (this.W < this.H ? (k === 2 ? new THREE.Vector3(6.5, 1.2, -13.6) : new THREE.Vector3(Math.sign(TAG_SPOT[k].x) * 11, 0.8, -6)) : TAG_SPOT[k].clone())
+      ? TAG_SPOT[k].clone()
       : new THREE.Vector3(0, 1.8, 12.4).applyAxisAngle(new THREE.Vector3(0, 1, 0), k * Math.PI / 2);
     v.project(this.camera);
     return { x: (v.x + 1) / 2 * this.W, y: (1 - v.y) / 2 * this.H };

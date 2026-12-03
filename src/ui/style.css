@@ -385,3 +385,34 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit
 .board-tabs { display: flex; justify-content: center; gap: 6px; margin: 6px 0 2px; }
 .board-tabs button { font: inherit; font-weight: 700; padding: 6px 16px; border-radius: 999px; border: 2px solid #c9b48a; background: #efe2c2; color: var(--ink); cursor: pointer; }
 .board-tabs button.on { background: var(--red); color: #fff3c8; border-color: var(--gold); }
+
+/* ---------- 手機排版 ---------- */
+/* 直向：三家頭像排在桌子上方，喊聲往下長才不會跑出螢幕 */
+@media (orientation: portrait) {
+  .tag.seat1 .bubble, .tag.seat2 .bubble, .tag.seat3 .bubble { top: calc(100% + 4px); bottom: auto; }
+  .tag.seat2 .bubble { left: 50%; --bx: -50%; --by: 0px; }
+  .tag.seat1 .bubble { transform-origin: right top; }
+  .tag.seat3 .bubble { transform-origin: left top; }
+}
+@media (orientation: portrait) and (max-width: 420px) {
+  .tag:not(.seat0) { padding-right: 8px; gap: 4px; }
+  .tag:not(.seat0) .name { font-size: 12px; }
+}
+/* 橫向又矮（手機橫拿）：圓按鈕移到右上排一排，提示、動作按鈕貼近手牌 */
+@media (orientation: landscape) and (max-height: 520px) {
+  .sticker-btn, .sort-btn, .chat-btn { top: max(8px, env(safe-area-inset-top)); bottom: auto; left: auto; }
+  .sticker-btn { right: calc(max(10px, env(safe-area-inset-right)) + 48px); }
+  .sort-btn { right: calc(max(10px, env(safe-area-inset-right)) + 96px); }
+  .chat-btn { right: calc(max(10px, env(safe-area-inset-right)) + 144px); }
+  .stickers { top: 56px; bottom: auto; left: auto; right: 10px; max-height: calc(100vh - 66px); overflow: auto; }
+  .tip { bottom: calc(var(--hand-h) + 2px); font-size: 12px; }
+  .coachbar { bottom: calc(var(--hand-h) + 30px); font-size: 12px; padding: 3px 10px; }
+  .actions { bottom: calc(var(--hand-h) + 60px); }
+  .actions .btn { font-size: 17px; padding: 8px 16px; min-width: 60px; }
+  .actions .btn.hu { font-size: 20px; padding: 8px 20px; }
+  .chatbar { bottom: calc(var(--hand-h) + 8px); }
+  .timer { bottom: calc(var(--hand-h) + 34px); }
+  .tag .face { width: 38px; height: 38px; }
+  .tag.has-face .wind { left: 26px; }
+  .bubble { font-size: 36px; } .bubble.big { font-size: 54px; }
+}

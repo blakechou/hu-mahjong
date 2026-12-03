@@ -29,6 +29,8 @@ export function loadSettings() {
 function saveSettings(v) { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(v)); } catch (e) { /* 無痕模式存不了就算了 */ } }
 
 const $ = sel => document.querySelector(sel);
+// 跟 style.css 的 @media (orientation: landscape) and (max-height: 520px) 一致
+const shortLandscape = () => window.innerWidth > window.innerHeight && window.innerHeight <= 520;
 const WIND = '東南西北';
 
 export class Hud {
@@ -323,11 +325,16 @@ export class Hud {
   /** 每一幀更新名牌位置 */
   placeTags(posFn, hudH) {
     this.tags.forEach((el, k) => {
-      if (k === 0) { el.style.left = '12px'; el.style.top = ''; el.style.bottom = `${hudH + 6}px`; return; }
+      if (k === 0) {
+        // 橫向又矮的手機：自己的名牌放到左上（資訊列下面），左下留給上家
+        if (shortLandscape()) { el.style.left = '12px'; el.style.top = '46px'; el.style.bottom = ''; return; }
+        el.style.left = '12px'; el.style.top = ''; el.style.bottom = `${hudH + 6}px`; return;
+      }
       const p = posFn(k);
-      // 不要超出螢幕
+      // 不要超出螢幕，也不要壓到手牌
       const half = el.offsetWidth / 2 + 6;
       p.x = Math.min(window.innerWidth - half, Math.max(half, p.x));
+      p.y = Math.min(window.innerHeight - hudH - el.offsetHeight / 2 - 4, p.y);
       p.y = Math.max(el.offsetHeight / 2 + 48, p.y);
       el.style.left = `${p.x}px`;
       el.style.top = `${p.y}px`;
