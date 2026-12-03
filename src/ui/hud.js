@@ -21,6 +21,8 @@ export function loadSettings() {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
     // 舊版預設的素雅茶室換成新的木頭包廂（只換一次）
     if (!saved.v2) { delete saved.scene; saved.v2 = true; }
+    // 舊場景（素雅茶室、柑仔店、騎樓、廟口夜市）已經拿掉
+    if (saved.scene && !SCENES.some(s => s.id === saved.scene)) delete saved.scene;
     return { ...def, ...saved };
   } catch (e) { return def; }
 }

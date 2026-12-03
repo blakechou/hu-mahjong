@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { faceTexture, FONT } from './tileFaces.js';
 import { SKINS, backTexture } from './skins.js';
-import { buildScene } from './scenes.js';
+import { buildScene, sceneId } from './scenes.js';
 import { CHAR_FILES } from '../ui/portraits.js';
 
 export const TW = 1, TH = 1.35, TD = 0.78;
@@ -144,7 +144,7 @@ export class TableView {
 
     this.buildLights();
     this.buildTable();
-    this.setScene('shop');
+    this.setScene('lounge');
     this.seatGroups = [0, 1, 2, 3].map(k => {
       const g = new THREE.Group();
       g.rotation.y = k * Math.PI / 2;
@@ -294,8 +294,9 @@ export class TableView {
     this.scene.add(pm);
   }
 
-  /** 換場景：柑仔店、騎樓、廟口夜市 */
+  /** 換場景：木頭包廂、金燈麻將館、信義夜景、粉粉小屋 */
   setScene(id) {
+    id = sceneId(id);
     if (id === this.sceneId) return;
     this.sceneId = id;
     if (this.sceneGroup) this.scene.remove(this.sceneGroup);
@@ -304,13 +305,33 @@ export class TableView {
     sc.group.traverse(o => o.layers.set(BACK_LAYER));
     this.scene.add(sc.group);
     this.scene.background = new THREE.Color(sc.background);
+    this.bgTex = null;
+    if (sc.image) {
+      // 背景圖：載好才換上（同一張圖只載一次）
+      this.bgCache ||= {};
+      const tex = this.bgCache[sc.image] ||= new THREE.TextureLoader().load(sc.image, () => this.fitBackground());
+      tex.colorSpace = THREE.SRGBColorSpace;
+      this.bgTex = tex;
+      this.fitBackground();
+    }
     this.hemi.color.set(sc.hemi[0]);
     this.hemi.groundColor.set(sc.hemi[1]);
     this.hemi.intensity = sc.hemi[2];
     this.warm.intensity = 32 * sc.warm;
     // 霧從桌子後面才開始，只讓遠處的牆、地板淡掉
     const d = this.camDist || 30;
-    this.scene.fog = new THREE.Fog(sc.background, d + 14, d + 60);
+    this.scene.fog = sc.image ? null : new THREE.Fog(sc.background, d + 14, d + 60);
+  }
+
+  /** 背景圖照畫面比例裁切（像 CSS 的 cover），不要被拉扁 */
+  fitBackground() {
+    const tex = this.bgTex, im = tex?.image;
+    if (!im?.width) return;
+    const size = this.renderer.getSize(new THREE.Vector2());
+    const a = size.x / Math.max(1, size.y), ia = im.width / im.height;
+    if (a > ia) { tex.repeat.set(1, ia / a); tex.offset.set(0, (1 - tex.repeat.y) * 0.45); }
+    else { tex.repeat.set(a / ia, 1); tex.offset.set((1 - tex.repeat.x) / 2, 0); }
+    this.scene.background = tex;
   }
 
   drawPlate(s) {
@@ -403,6 +424,7 @@ export class TableView {
     fits(dist);
     this.camDist = dist;
     if (this.scene.fog) { this.scene.fog.near = dist + 14; this.scene.fog.far = dist + 60; }
+    this.fitBackground();
     cam.setViewOffset(w, h, 0, this.hudH / 2, w, h);
     cam.updateProjectionMatrix();
     this.layoutHand();
