@@ -19,16 +19,26 @@ function withTimeout(p, ms, msg) {
   return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
 }
 
-/** 開房間：回傳 { peer, code } */
-export async function openRoom() {
+/** 向配對伺服器登記；只有「登記失敗」才丟掉，登記成功後的錯誤交給連線那邊處理（不會整個關掉） */
+function makePeer(id) {
+  return new Promise((resolve, reject) => {
+    const p = id ? new Peer(id) : new Peer();
+    // 逾時也要把這個 peer 關掉，不然它晚一點連上會一直佔著房號
+    const fail = e => { clearTimeout(timer); p.off('open', onOpen); p.off('error', fail); p.destroy(); reject(e); };
+    const timer = setTimeout(() => fail(new Error('連不上配對伺服器，請檢查網路')), TIMEOUT);
+    const onOpen = () => { clearTimeout(timer); p.off('error', fail); p.on('error', () => {}); resolve(p); };
+    p.on('open', onOpen);
+    p.on('error', fail);
+  });
+}
+
+/** 開房間：回傳 { peer, code }。給 code 就用同一個房號重新登記（房主斷線回來時） */
+export async function openRoom(fixed = null) {
+  if (fixed) return { peer: await makePeer(PREFIX + fixed), code: fixed };
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = randomCode();
     try {
-      const peer = await withTimeout(new Promise((resolve, reject) => {
-        const p = new Peer(PREFIX + code);
-        p.on('open', () => resolve(p));
-        p.on('error', e => { p.destroy(); reject(e); });
-      }), TIMEOUT, '連不上配對伺服器，請檢查網路');
+      const peer = await makePeer(PREFIX + code);
       return { peer, code };
     } catch (e) {
       if (e.type !== 'unavailable-id') throw e;
@@ -39,11 +49,7 @@ export async function openRoom() {
 
 /** 加入房間：回傳 { peer, conn } */
 export async function joinRoom(code) {
-  const peer = await withTimeout(new Promise((resolve, reject) => {
-    const p = new Peer();
-    p.on('open', () => resolve(p));
-    p.on('error', e => { p.destroy(); reject(e); });
-  }), TIMEOUT, '連不上配對伺服器，請檢查網路');
+  const peer = await makePeer();
   const conn = await withTimeout(new Promise((resolve, reject) => {
     const c = peer.connect(PREFIX + cleanCode(code), { reliable: true, serialization: 'json' });
     c.on('open', () => resolve(c));
