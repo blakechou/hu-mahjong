@@ -16,6 +16,7 @@
 //
 // 動作 action：
 //   { type:'discard', tile }  { type:'tsumo' }  { type:'ankan', tile }  { type:'kakan', tile }
+//   { type:'ting', tile }（宣告聽牌並打出 tile；之後手牌鎖住，摸什麼打什麼）
 //   { type:'hu' }  { type:'pon' }  { type:'kan' }  { type:'chi', tile:順子最小那張 }  { type:'pass' }
 
 import { fullSet, toCounts, isFlower, isSuited, FLOWER_BASE } from './tiles.js';
@@ -39,12 +40,14 @@ export class Round {
     this.phase = 'idle';
     this.players = [0, 1, 2, 3].map(() => ({
       hand: [], melds: [], discards: [], flowers: [], draws: 0,
+      ting: null, // 宣告聽牌：'tian' 天聽、'di' 地聽、'ting' 一般聽牌
     }));
     this.turn = dealer;
     this.drawn = null;        // 這回合摸進來的牌（吃碰後為 null）
     this.lastDiscard = null;  // { seat, tile, index }
     this.claims = null;       // { tile, from, options:{seat:[actions]}, responses:{seat:action}, kind }
     this.anyCall = false;     // 有沒有人吃碰槓過（天胡、地胡用）
+    this.openCall = false;    // 有沒有人吃、碰、明槓過（地聽用）
     this.afterKan = false;    // 這次摸牌是不是槓後補牌
     this.result = null;
   }
@@ -121,7 +124,9 @@ export class Round {
     this.turn = p;
     let t = this.takeTile(fromTail);
     if (t == null) return this.exhausted();
+    let flowered = false;
     while (isFlower(t)) {
+      flowered = true;
       P.flowers.push(t);
       this.emit('draw', { seat: p, tile: t, fromTail });
       this.emit('flower', { seat: p, tile: t });
@@ -133,7 +138,7 @@ export class Round {
     P.hand.push(t);
     P.draws++;
     this.drawn = t;
-    this.afterKan = isKan;
+    this.afterKan = isKan || flowered; // 槓或補花之後的補牌胡了都算槓上開花
     this.phase = 'turn';
     this.claims = null;
     this.emit('draw', { seat: p, tile: t, fromTail });
@@ -173,11 +178,24 @@ export class Round {
     const acts = [];
     const c = this.counts(p);
     if (this.drawn != null && isComplete(c, this.setsNeeded(p))) acts.push({ type: 'tsumo' });
+    // 宣告聽牌之後：摸什麼打什麼
+    if (P.ting) {
+      if (this.drawn != null) acts.push({ type: 'discard', tile: this.drawn });
+      else for (const t of new Set(P.hand)) acts.push({ type: 'discard', tile: t });
+      return acts;
+    }
     if (this.drawn != null && this.remaining > RESERVE) {
       for (let t = 0; t < 34; t++) if (c[t] === 4) acts.push({ type: 'ankan', tile: t });
       for (const m of P.melds) if (m.type === 'pon' && c[m.tiles[0]] >= 1) acts.push({ type: 'kakan', tile: m.tiles[0] });
     }
     for (const t of new Set(P.hand)) acts.push({ type: 'discard', tile: t });
+    // 打掉這張就聽牌的，可以宣告聽牌
+    const sets = this.setsNeeded(p);
+    for (const t of new Set(P.hand)) {
+      c[t]--;
+      if (waits(c, sets).length) acts.push({ type: 'ting', tile: t });
+      c[t]++;
+    }
     return acts;
   }
 
@@ -189,6 +207,8 @@ export class Round {
     c[tile]++;
     if (isComplete(c, this.setsNeeded(p))) opts.push({ type: 'hu' });
     c[tile]--;
+    // 宣告聽牌的人只能胡，不能吃碰槓
+    if (P.ting) return opts.length ? [...opts, { type: 'pass' }] : [];
     const last = this.remaining <= RESERVE; // 河底的牌只能胡
     if (!last) {
       if (c[tile] >= 3) opts.push({ type: 'kan' });
@@ -251,7 +271,16 @@ export class Round {
         }
         return this.completeKakan(p, a.tile);
       }
+      case 'ting': {
+        const total = this.players.reduce((n, x) => n + x.discards.length, 0);
+        // 天聽：莊家打第一張就聽；地聽：開局前八張牌內、沒人吃碰明槓就聽
+        P.ting = p === this.dealer && total === 0 ? 'tian' : total < 8 && !this.openCall ? 'di' : 'ting';
+        this.emit('ting', { seat: p, kind: P.ting });
+        return this.doTurn(p, { type: 'discard', tile: a.tile });
+      }
       case 'discard': {
+        // 天聽、地聽不得過水：能自摸卻不胡，就只剩一般聽牌
+        if (P.ting && P.ting !== 'ting' && this.drawn != null && isComplete(this.counts(p), this.setsNeeded(p))) P.ting = 'ting';
         this.removeTiles(p, a.tile, 1);
         this.sortHand(p);
         P.discards.push({ tile: a.tile, taken: false, tsumogiri: a.tile === this.drawn });
@@ -293,6 +322,9 @@ export class Round {
   respond(p, a) {
     const cl = this.claims;
     cl.responses[p] = a;
+    // 天聽、地聽不得過水：能胡卻選過，就只剩一般聽牌
+    const P = this.players[p];
+    if (a.type === 'pass' && P.ting && P.ting !== 'ting' && cl.options[p].some(o => o.type === 'hu')) P.ting = 'ting';
     this.emit('respond', { seat: p, action: a.type });
     this.tryResolve();
   }
@@ -337,6 +369,7 @@ export class Round {
     const D = this.players[cl.from].discards;
     D[D.length - 1].taken = true;
     this.anyCall = true;
+    this.openCall = true;
     if (a.type === 'pon') {
       this.removeTiles(p, tile, 2);
       P.melds.push({ type: 'pon', tiles: [tile, tile, tile], from: cl.from });
@@ -371,7 +404,7 @@ export class Round {
       }
       score = scoreHand({
         hand, melds: P.melds, flowers: P.flowers, winTile: tile,
-        selfDraw: from == null, seatWind: this.seatWind(p), roundWind: this.roundWind, flags,
+        selfDraw: from == null, seatWind: this.seatWind(p), roundWind: this.roundWind, flags: { ...flags, ting: P.ting },
       });
       if (from == null) P.hand = hand; else P.hand.push(tile);
       if (from != null && !robkan) {
@@ -414,6 +447,7 @@ export class Round {
         melds: P.melds.map(m => (m.type === 'ankan' && i !== seat && this.phase !== 'end' ? { type: 'ankan', tiles: [null, null, null, null] } : { ...m, tiles: m.tiles.slice() })),
         discards: P.discards.slice(),
         flowers: P.flowers.slice(),
+        ting: P.ting,
       })),
       actions: this.legalActions(seat),
       dice: this.dice || null,

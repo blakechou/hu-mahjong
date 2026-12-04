@@ -101,11 +101,13 @@ export function rankDiscards(round, seat, persona) {
   return out;
 }
 
-/** 輪到自己時要做什麼 */
-export function decideTurn(round, seat, persona) {
+/** 輪到自己時要做什麼（allowTing：要不要宣告聽牌；超時代打時不幫人宣告） */
+export function decideTurn(round, seat, persona, { allowTing = true } = {}) {
   const acts = round.legalActions(seat);
   const tsumo = acts.find(a => a.type === 'tsumo');
   if (tsumo) return tsumo;
+  // 已經宣告聽牌：摸什麼打什麼
+  if (round.players[seat].ting) return acts.find(a => a.type === 'discard');
   const counts = toCounts(round.players[seat].hand);
   const sets = round.setsNeeded(seat);
   const before = minShantenAfterDiscard(counts, sets);
@@ -116,7 +118,11 @@ export function decideTurn(round, seat, persona) {
     const after = shanten(c, a.type === 'ankan' ? sets - 1 : sets);
     if (after <= before) return a;
   }
-  const best = rankDiscards(round, seat, persona)[0];
+  const legal = new Set(acts.filter(a => a.type === 'discard').map(a => a.tile));
+  const best = rankDiscards(round, seat, persona).find(x => legal.has(x.tile));
+  // 聽得夠廣就宣告聽牌（防守型的要聽得更廣才肯鎖手牌）
+  if (allowTing && best.shanten === 0 && best.ukeire >= (persona.defense > 0.7 ? 6 : 4) &&
+      acts.some(a => a.type === 'ting' && a.tile === best.tile)) return { type: 'ting', tile: best.tile };
   return { type: 'discard', tile: best.tile };
 }
 

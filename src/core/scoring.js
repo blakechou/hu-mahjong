@@ -70,15 +70,13 @@ function scoreDecomp(w, d, melds, flowers, flags, waitList) {
   const allTiles = [...w.hand, ...melds.flatMap(m => m.tiles)];
   const pungTiles = all.filter(s => s.kind === 'pung').map(s => s.tile);
 
-  // 暗刻：手裡的刻子 + 暗槓。胡別人的牌時，若胡的那張只能放進某個刻子，那個刻子就不算暗刻。
-  const winInOther = d.pair === w.winTile ||
-    d.sets.some(s => s.type === 'chow' && w.winTile >= s.tile && w.winTile <= s.tile + 2);
+  // 暗刻：手裡的刻子 + 暗槓。胡別人的牌時，胡的那張能湊成刻子就當作碰出來的（以碰優先），那組不算暗刻。
   let anko = 0;
   for (const s of all) {
     if (s.kind !== 'pung') continue;
     if (s.ankan) { anko++; continue; }
     if (!s.fromHand) continue;
-    if (!w.selfDraw && s.tile === w.winTile && !winInOther) continue;
+    if (!w.selfDraw && s.tile === w.winTile) continue;
     anko++;
   }
 
@@ -141,6 +139,11 @@ function scoreDecomp(w, d, melds, flowers, flags, waitList) {
     else for (const f of group) if (flowers.includes(f) && flowerSeat(f) === w.seatWind) add('正花', 1);
   }
 
+  // ---- 宣告聽牌（天聽、地聽不再另算聽牌） ----
+  if (flags.ting === 'tian') add('天聽', 8);
+  else if (flags.ting === 'di') add('地聽', 4);
+  else if (flags.ting) add('聽牌', 1);
+
   // ---- 時機 ----
   if (flags.haitei) add('海底撈月', 1);
   if (flags.houtei) add('河底撈魚', 1);
@@ -149,6 +152,57 @@ function scoreDecomp(w, d, melds, flowers, flags, waitList) {
 
   return { items, total: items.reduce((a, b) => a + b.tai, 0) };
 }
+
+/** 台數表（遊戲裡「台數表」畫面用；跟上面的計算一致） */
+export const TAI_TABLE = [
+  { group: '基本', rows: [
+    ['莊家', '1', '莊家胡牌、放槍或被自摸都多算'],
+    ['連莊', '每連 +2', '連一拉一 3 台、連二拉二 5 台…（含莊家 1 台）'],
+    ['門清', '1', '沒有吃、碰、明槓'],
+    ['自摸', '1', '自己摸到胡牌'],
+    ['門清自摸', '3', '門清又自摸，不再另算門清、自摸'],
+    ['聽牌', '1', '按「聽」宣告聽牌，之後摸什麼打什麼'],
+    ['地聽', '4', '開局前八張牌內、沒人吃碰明槓時宣告聽牌（不得過水）'],
+    ['天聽', '8', '莊家打第一張牌就宣告聽牌（不得過水）'],
+    ['獨聽', '1', '只聽一張：邊張、嵌張、單吊'],
+    ['全求人', '2', '五組都吃碰明槓，單吊胡別人的牌（不另算獨聽）'],
+    ['平胡', '2', '五組順子、無字無花、不是獨聽、不是自摸'],
+  ] },
+  { group: '刻子', rows: [
+    ['碰碰胡', '4', '五組都是刻子'],
+    ['三暗刻', '2', '三組自己摸到的刻子（胡別人的那張湊成的刻子不算）'],
+    ['四暗刻', '5', '四組自己摸到的刻子'],
+    ['五暗刻', '8', '五組自己摸到的刻子'],
+  ] },
+  { group: '字牌', rows: [
+    ['三元牌', '1', '中、發、白的刻子，每組 1 台'],
+    ['小三元', '4', '中發白兩組刻子加一對'],
+    ['大三元', '8', '中發白三組刻子'],
+    ['圈風、門風', '各 1', '自己的圈風或門風刻子'],
+    ['小四喜', '8', '東南西北三組刻子加一對'],
+    ['大四喜', '16', '東南西北四組刻子'],
+  ] },
+  { group: '一色', rows: [
+    ['混一色', '4', '字牌加單一花色'],
+    ['清一色', '8', '整副同一花色'],
+    ['字一色', '16', '整副都是字牌'],
+  ] },
+  { group: '花牌', rows: [
+    ['正花', '1', '自己方位的花（東：春梅、南：夏蘭、西：秋竹、北：冬菊）'],
+    ['春夏秋冬', '2', '四張湊齊'],
+    ['梅蘭竹菊', '2', '四張湊齊'],
+    ['七搶一', '8', '一家有七張花，另一家的那張花被搶走'],
+    ['八仙過海', '8', '八張花牌全拿到，直接胡'],
+  ] },
+  { group: '時機', rows: [
+    ['海底撈月', '1', '摸最後一張自摸'],
+    ['河底撈魚', '1', '胡最後一張打出來的牌'],
+    ['槓上開花', '1', '槓牌或補花後的補牌自摸'],
+    ['搶槓', '1', '胡別人加槓的那張'],
+    ['地胡', '16', '閒家第一次摸牌就自摸（沒人吃碰過）'],
+    ['天胡', '24', '莊家配完牌就胡'],
+  ] },
+];
 
 /** 莊家台：莊家本身 1 台，每連一莊再加 2 台（連一拉一） */
 export const dealerTai = streak => 1 + 2 * streak;

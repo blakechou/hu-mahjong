@@ -321,6 +321,17 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit
 .stk-opt.on { background: var(--red); color: #fff3c8; border-color: var(--gold); }
 .stk-opt.on small { color: #ffe2a0; }
 .board-btn { margin-top: 12px; font-size: 15px; padding: 7px 18px; }
+.title-btns { display: flex; gap: 10px; justify-content: center; }
+.title-btns .btn { margin-top: 12px; font-size: 15px; padding: 7px 18px; }
+.set-btns { display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
+.tai-card { max-width: 560px; }
+.tai-list { max-height: 58vh; overflow: auto; text-align: left; margin: 6px 0 14px; padding-right: 4px; }
+.tai-list h4 { margin: 12px 0 4px; color: #8a6a3a; font-size: 14px; }
+.tai-list table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tai-list tr:nth-child(odd) { background: #efe2c2; }
+.tai-list th { text-align: left; white-space: nowrap; padding: 5px 8px; font-family: var(--serif); }
+.tai-list td { padding: 5px 8px; color: #4a3a28; }
+.tai-list td.tai { white-space: nowrap; font-weight: 900; color: var(--red); text-align: center; }
 .tag .score.broke { color: #ff6b5a; font-weight: 700; }
 
 /* 排行榜 */
@@ -417,3 +428,5 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit
   .tag.has-face .wind { left: 26px; }
   .bubble { font-size: 36px; } .bubble.big { font-size: 54px; }
 }
+
+.set-btns .btn { flex: 1; }

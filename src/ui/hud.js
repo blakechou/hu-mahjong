@@ -6,7 +6,7 @@ import { SCENES } from '../view3d/scenes.js';
 import { SKINS } from '../view3d/skins.js';
 import { Confetti } from './effects.js';
 import { PERSONA_LIST, CHAR_BLURB } from '../ai/personas.js';
-import { STAKES } from '../core/scoring.js';
+import { STAKES, TAI_TABLE } from '../core/scoring.js';
 import { loadBoard } from './board.js';
 import { globalBoardReady, fetchTop } from '../net/globalBoard.js';
 
@@ -32,6 +32,7 @@ const $ = sel => document.querySelector(sel);
 // 跟 style.css 的 @media (orientation: landscape) and (max-height: 520px) 一致
 const shortLandscape = () => window.innerWidth > window.innerHeight && window.innerHeight <= 520;
 const WIND = '東南西北';
+const TING_NAME = { tian: '天聽', di: '地聽', ting: '聽' };
 
 export class Hud {
   constructor(root, names, faces = []) {
@@ -58,7 +59,7 @@ export class Hud {
         <label><input type="checkbox" data-k="sound"> 音效</label>
         <div class="pick"><span>場景</span>${SCENES.map(x => `<button data-k="scene" data-v="${x.id}">${x.name}</button>`).join('')}</div>
         <div class="pick"><span>牌背</span>${SKINS.map(x => `<button data-k="skin" data-v="${x.id}"><i style="background:${x.color}"></i>${x.name}</button>`).join('')}</div>
-        <button class="btn close">好</button>
+        <div class="set-btns"><button class="btn pass tai-btn">📜 台數表</button><button class="btn close">好</button></div>
       </div>
       <button class="iconbtn sticker-btn" title="嗆聲">💬</button>
       <button class="iconbtn chat-btn" title="聊天">聊</button>
@@ -94,7 +95,7 @@ export class Hud {
             <div class="joinrow"><input class="code" maxlength="6" placeholder="房號" autocapitalize="off" autocomplete="off"><button class="btn join">加入</button></div>
           </div>
           <p class="mp-note">連線對戰：開房間後把房號或連結傳給朋友，空位由電腦補上（底台照房主選的）</p>
-          <button class="btn pass board-btn">🏆 排行榜</button>
+          <div class="title-btns"><button class="btn pass board-btn">🏆 排行榜</button><button class="btn pass tai-btn">📜 台數表</button></div>
         </div>
       </div>`;
     this.tags = [...root.querySelectorAll('.tag')];
@@ -118,6 +119,7 @@ export class Hud {
     boxes.forEach(b => { b.checked = !!this.settings[b.dataset.k]; });
     this.root.querySelector('.gear').onclick = () => panel.classList.toggle('hidden');
     panel.querySelector('.close').onclick = () => panel.classList.add('hidden');
+    panel.querySelector('.tai-btn').onclick = () => { panel.classList.add('hidden'); this.showTaiTable(); };
     const commit = () => {
       saveSettings(this.settings);
       this.applySettings();
@@ -249,6 +251,7 @@ export class Hud {
     t.querySelectorAll('.stk-opt').forEach(b => b.onclick = () => { opts.stakes = b.dataset.id; mark(); });
     mark();
     t.querySelector('.board-btn').onclick = () => this.showBoard();
+    t.querySelector('.tai-btn').onclick = () => this.showTaiTable();
     t.querySelector('.start').onclick = () => { this.hideTitle(); solo(name(), { ...opts }); };
     t.querySelector('.host').onclick = () => host(name(), { ...opts });
     t.querySelector('.join').onclick = () => {
@@ -342,14 +345,15 @@ export class Hud {
     });
   }
 
-  update({ dealer, streak, scores, turn, label, phase }) {
+  update({ dealer, streak, scores, turn, label, phase, ting = [] }) {
     this.root.querySelector('.label').textContent = label;
     this.tags.forEach((el, k) => {
       el.querySelector('.wind').textContent = WIND[(k - dealer + 4) % 4];
       const sc = el.querySelector('.score');
       sc.textContent = money(scores[k]);
       sc.classList.toggle('broke', scores[k] <= 0);
-      el.querySelector('.badge').textContent = k === dealer ? (streak ? `莊 連${streak}` : '莊') : '';
+      const badge = [k === dealer ? (streak ? `莊 連${streak}` : '莊') : '', ting[k] ? TING_NAME[ting[k]] : ''].filter(Boolean).join(' ');
+      el.querySelector('.badge').textContent = badge;
       el.classList.toggle('active', turn === k && phase !== 'end');
     });
   }
@@ -446,6 +450,15 @@ export class Hud {
     this.backBtn.classList.add('hidden');
     el.querySelector('.board-btn').onclick = () => this.showBoard();
     if (onAgain) el.querySelector('.again').onclick = () => { el.classList.add('hidden'); onAgain(); };
+  }
+
+  /** 台數表 */
+  showTaiTable() {
+    const el = this.root.querySelector('.board');
+    const groups = TAI_TABLE.map(g => `<h4>${g.group}</h4><table>${g.rows.map(([n, t, d]) => `<tr><th>${n}</th><td class="tai">${t}</td><td>${d}</td></tr>`).join('')}</table>`).join('');
+    el.innerHTML = `<div class="card tai-card"><h2>📜 台數表</h2><p class="sub">台灣 16 張；胡牌時把符合的台數加起來</p><div class="tai-list">${groups}</div><button class="btn primary ok">好</button></div>`;
+    el.classList.remove('hidden');
+    el.querySelector('.ok').onclick = () => el.classList.add('hidden');
   }
 
   /** 一將結束畫面上的排行榜名次提示 */

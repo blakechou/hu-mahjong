@@ -75,7 +75,7 @@ export class PlayerUI {
     const rv = this.rotateView(v);
     this.view.render({ ...rv, label: meta.label });
     this.hud.update({
-      dealer: rv.dealer, streak: v.streak, scores: this.rotArr(meta.scores), turn: rv.turn,
+      dealer: rv.dealer, streak: v.streak, scores: this.rotArr(meta.scores), turn: rv.turn, ting: rv.players.map(P => P.ting),
       label: `${meta.label}　剩 ${Math.max(0, v.remaining)} 張${meta.stakes ? `　底 ${meta.stakes.base}／${meta.stakes.perTai}` : ''}`, phase: v.phase,
     });
   }
@@ -227,26 +227,41 @@ export class PlayerUI {
 
   myTurn(acts, fresh) {
     const buttons = [];
+    const declared = !!this.v.players[this.mySeat].ting;
+    const tingTiles = acts.filter(a => a.type === 'ting').map(a => a.tile);
+    if (fresh || !tingTiles.length) this.tingMode = false;
     for (const a of acts) {
       if (a.type === 'tsumo') buttons.push({ label: '自摸', kind: 'hu', onClick: () => this.send(a) });
       if (a.type === 'ankan') buttons.push({ label: `暗槓 ${tileName(a.tile)}`, kind: 'call', onClick: () => this.send(a) });
       if (a.type === 'kakan') buttons.push({ label: `加槓 ${tileName(a.tile)}`, kind: 'call', onClick: () => this.send(a) });
     }
+    // 聽：按下去再選一張打出去，就宣告聽牌
+    if (tingTiles.length) {
+      buttons.push({ label: this.tingMode ? '取消聽' : '聽', kind: 'call', onClick: () => { this.tingMode = !this.tingMode; this.myTurn(acts, false); } });
+    }
     this.hud.actions(buttons);
-    this.view.setInteractive(true, acts.filter(a => a.type === 'discard').map(a => a.tile));
-    if (fresh) this.hud.tip(buttons.length ? '' : '輪到你出牌');
-    this.canTsumo = acts.some(a => a.type === 'tsumo');
-    this.advice = discardAdvice(roundFromView(this.v), this.mySeat);
+    this.view.setInteractive(true, this.tingMode ? tingTiles : acts.filter(a => a.type === 'discard').map(a => a.tile));
+    const canTsumo = acts.some(a => a.type === 'tsumo');
+    if (this.tingMode) this.hud.tip('選一張打出去，宣告聽牌（之後摸什麼打什麼）');
+    else if (declared && !canTsumo) this.hud.tip('聽牌中，摸到的牌會自動打出');
+    else if (fresh || tingTiles.length) this.hud.tip(canTsumo || this.tingMode ? '' : '輪到你出牌');
+    this.canTsumo = canTsumo;
+    let adv = declared ? null : discardAdvice(roundFromView(this.v), this.mySeat);
+    if (adv && this.tingMode) adv = adv.filter(x => tingTiles.includes(x.tile));
+    this.advice = adv && adv.length ? adv : null;
     if (fresh) sfx.yourTurn();
   }
 
   discard(t) {
     const v = this.v;
     if (!v || v.phase !== 'turn' || v.turn !== this.mySeat) return;
-    if (!v.actions.some(a => a.type === 'discard' && a.tile === t)) return;
+    const type = this.tingMode ? 'ting' : 'discard';
+    if (!v.actions.some(a => a.type === type && a.tile === t)) return;
+    this.tingMode = false;
     this.hud.tip('');
+    this.hud.actions([]);
     this.view.setInteractive(false);
-    this.send({ type: 'discard', tile: t });
+    this.send({ type, tile: t });
   }
 
   myClaim(acts) {
@@ -379,6 +394,7 @@ export class PlayerUI {
         break;
       case 'flower': this.hud.shout(R(ev.seat), '補花'); sfx.flower(PAN[R(ev.seat)]); break;
       case 'kakanDeclare': this.hud.shout(R(ev.seat), '槓！'); break;
+      case 'ting': this.hud.shout(R(ev.seat), { tian: '天聽！', di: '地聽！' }[ev.kind] || '聽！', ev.kind === 'ting' ? '' : 'big'); sfx.call(3, PAN[R(ev.seat)]); break;
       case 'busted': this.hud.busted(ev.seats.map(R)); break;
       case 'end': {
         const r = ev.result;

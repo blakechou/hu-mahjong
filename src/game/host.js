@@ -170,14 +170,14 @@ export class TableHost {
     const r = this.round;
     if (!r || this.intro || r.phase === 'end' || k < 0 || this.isAI(k)) return false;
     try { r.act(k, a); } catch (e) { return false; }
-    if (a.type === 'discard') this.afterDiscard(k);
+    if (a.type === 'discard' || a.type === 'ting') this.afterDiscard(k);
     this.pump();
     return true;
   }
 
   aiAct(k, a) {
     this.round.act(k, a);
-    if (a.type === 'discard') this.afterDiscard(k);
+    if (a.type === 'discard' || a.type === 'ting') this.afterDiscard(k);
     this.pump();
   }
 
@@ -199,9 +199,13 @@ export class TableHost {
         this.later(() => this.aiAct(k, decideTurn(r, k, this.personaOf(k))), wait + this.personaOf(k).think);
       } else {
         this.startIdle(k);
-        if (this.timed) {
+        // 宣告聽牌後沒自摸：自動把摸到的牌打掉
+        const acts = r.legalActions(k);
+        if (r.players[k].ting && !acts.some(a => a.type === 'tsumo')) {
+          this.later(() => this.aiAct(k, acts.find(a => a.type === 'discard')), wait + 900);
+        } else if (this.timed) {
           const first = r.players[k].discards.length === 0;
-          this.setDeadline(first ? LIMITS.firstTurn : LIMITS.turn, () => this.aiAct(k, decideTurn(r, k, PERSONAS.lin)));
+          this.setDeadline(first ? LIMITS.firstTurn : LIMITS.turn, () => this.aiAct(k, decideTurn(r, k, PERSONAS.lin, { allowTing: false })));
         }
       }
     } else {
@@ -259,6 +263,9 @@ export class TableHost {
   onRoundEvent(ev) {
     if (this.starting) return;
     switch (ev.type) {
+      case 'ting':
+        this.each(s => s.event({ type: 'ting', seat: ev.seat, kind: ev.kind }));
+        break;
       case 'discard':
       case 'flower':
       case 'kakanDeclare':
