@@ -92,6 +92,8 @@ export const STICKERS = [
   { id: 'cry', text: '哭哭', icon: '😭' },
   { id: 'police', text: '我要報警了', icon: '🚓' },
   { id: 'again', text: '再一將！', icon: '🀄' },
+  { id: 'ponmom', text: '碰你媽', icon: '😤' },
+  { id: 'eatshit', text: '吃屎啦', icon: '💩' },
 ];
 
 /** 不重複地挑台詞（同一局用過的先不用） */
