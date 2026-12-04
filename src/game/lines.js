@@ -94,6 +94,7 @@ export const STICKERS = [
   { id: 'again', text: '再一將！', icon: '🀄' },
   { id: 'ponmom', text: '碰你媽', icon: '😤' },
   { id: 'eatshit', text: '吃屎啦', icon: '💩' },
+  { id: 'huhead', text: '胡你個頭', icon: '🤬' },
 ];
 
 /** 不重複地挑台詞（同一局用過的先不用） */
