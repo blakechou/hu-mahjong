@@ -145,7 +145,7 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit
 .card h2 .hu { color: var(--red); }
 .card .sub { margin: 4px 0 14px; color: #6b5640; }
 .card .round { margin: 0; font-family: var(--serif); color: #8a6a3a; font-weight: 700; }
-.cast { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 4px 0 12px; }
+.cast { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 4px 0 12px; }
 .cast div { display: flex; justify-content: space-between; background: #efe2c2; border-radius: 10px; padding: 8px 12px; }
 .cast b { font-family: var(--serif); }
 .cast span { color: #6b5640; font-size: 14px; }
@@ -310,7 +310,7 @@ body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit
 }
 .cast .char img { width: min(54px, 100%); aspect-ratio: 1; height: auto; border-radius: 50%; object-fit: cover; border: 2px solid #c9b48a; }
 .cast .char .emo { display: none; }
-.cast .char b { font-family: var(--serif); font-size: 15px; }
+.cast .char b { font-family: var(--serif); font-size: 15px; white-space: nowrap; letter-spacing: -0.03em; }
 .cast .char span { font-size: 10.5px; color: #6b5640; line-height: 1.2; }
 .cast .char.on { background: #fff3c8; border-color: var(--red); box-shadow: 0 0 0 3px rgba(196,36,44,.18); }
 .cast .char.on img { border-color: var(--red); }

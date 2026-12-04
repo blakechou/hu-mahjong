@@ -8,7 +8,7 @@ export const BOARD_CONFIG = {
 };
 
 const TABLE = 'scores';
-const FACES = ['abo', 'azhu', 'lin', 'qi', 'mie'];
+const FACES = ['abo', 'azhu', 'lin', 'qi', 'mie', 'eddie'];
 export const STAKE_IDS = ['100-50', '300-100', '500-200'];
 
 export const globalBoardReady = () => !!(BOARD_CONFIG.url && BOARD_CONFIG.key);

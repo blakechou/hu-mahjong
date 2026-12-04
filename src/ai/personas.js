@@ -1,4 +1,4 @@
-// 五位牌友的牌風參數（老皮、1K、柏柏、阿祺、咩咩）（同一套 AI，參數不同）
+// 六位牌友的牌風參數（老皮、1K、柏柏、阿祺、咩咩、Eddie哥）（同一套 AI，參數不同）
 //   bigHand  做大牌傾向：越高越願意為了清一色／混一色／碰碰胡放慢速度
 //   call     吃碰積極度：越高越常吃碰
 //   defense  防守：有人可能聽牌時，越高越會改打安全牌
@@ -24,11 +24,15 @@ export const PERSONAS = {
     id: 'mie', name: '咩咩', short: '咩咩',
     bigHand: 0.35, call: 0.7, defense: 0.6, think: 600,
   },
+  eddie: {
+    id: 'eddie', name: 'Eddie哥', short: 'Eddie',
+    bigHand: 0.5, call: 0.4, defense: 0.55, think: 700,
+  },
 };
 
 // 可以選的角色（順序就是選角畫面的順序）
-export const PERSONA_LIST = [PERSONAS.abo, PERSONAS.azhu, PERSONAS.lin, PERSONAS.qi, PERSONAS.mie];
-export const CHAR_BLURB = { abo: '穩穩仔做大牌', azhu: '手腳緊、嘴閣較緊', lin: '防守滴水不漏', qi: '笑笑仔，膽量大', mie: '甜甜笑，偷偷胡' };
+export const PERSONA_LIST = [PERSONAS.abo, PERSONAS.azhu, PERSONAS.lin, PERSONAS.qi, PERSONAS.mie, PERSONAS.eddie];
+export const CHAR_BLURB = { abo: '穩穩仔做大牌', azhu: '手腳緊、嘴閣較緊', lin: '防守滴水不漏', qi: '笑笑仔，膽量大', mie: '甜甜笑，偷偷胡', eddie: '帽子壓低，話不多' };
 
 /** 角色順序洗亂（每將由誰上桌隨機決定） */
 export function shuffledIds(rand = Math.random) {

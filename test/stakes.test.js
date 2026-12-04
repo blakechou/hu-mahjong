@@ -25,7 +25,7 @@ test('選角色：電腦用玩家沒選的角色；聊天會送給每一家', ()
   const faces = host.faces();
   assert.equal(faces[0], 'qi');
   assert.equal(new Set(faces).size, 4);
-  assert.ok(faces.slice(1).every(f => ['abo', 'azhu', 'lin', 'mie'].includes(f)));
+  assert.ok(faces.slice(1).every(f => ['abo', 'azhu', 'lin', 'mie', 'eddie'].includes(f)));
   host.talk = () => {};
   host.chat(0, '  哈囉<b>  ');
   assert.deepEqual(got, [[0, '哈囉<b>']]);
