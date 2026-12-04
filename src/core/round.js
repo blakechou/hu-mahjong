@@ -211,7 +211,8 @@ export class Round {
     if (P.ting) return opts.length ? [...opts, { type: 'pass' }] : [];
     const last = this.remaining <= RESERVE; // 河底的牌只能胡
     if (!last) {
-      if (c[tile] >= 3) opts.push({ type: 'kan' });
+      // 台灣慣例：不能大明槓上家（上家打的牌只能吃、碰）
+      if (c[tile] >= 3 && p !== (from + 1) % 4) opts.push({ type: 'kan' });
       if (c[tile] >= 2) opts.push({ type: 'pon' });
       if (p === (from + 1) % 4 && isSuited(tile)) {
         const r = tile % 9;

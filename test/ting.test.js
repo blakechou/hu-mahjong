@@ -96,3 +96,15 @@ test('AI：聽得廣才宣告；聽牌後只會打摸到的那張', () => {
   r.phase = 'turn'; r.turn = 0; r.players[0].hand.push(T('9m')[0]); r.drawn = T('9m')[0];
   assert.deepEqual(decideTurn(r, 0, PERSONAS.qi), { type: 'discard', tile: T('9m')[0] });
 });
+
+test('不能明槓上家的牌，對家、上家打的可以槓', () => {
+  for (const [who, canKan] of [[1, false], [2, true], [3, true]]) {
+    const hands = [FILL + ' 9s', FILL, FILL, FILL];
+    hands[who] = '555m 46m 2468p 1357s 1z';
+    const r = rig(hands, 0, '5m');
+    r.act(0, { type: 'discard', tile: T('5m')[0] });
+    const types = r.legalActions(who).map(a => a.type);
+    assert.equal(types.includes('kan'), canKan, `座位 ${who}`);
+    assert.ok(types.includes('pon'));
+  }
+});
