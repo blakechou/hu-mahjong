@@ -377,7 +377,17 @@ export class Hud {
       const el = document.createElement('button');
       el.className = `btn act ${b.kind || ''}`;
       el.innerHTML = b.label;
-      el.onclick = () => { this.actionsEl.innerHTML = ''; b.onClick(); };
+      el.onclick = () => {
+        // 需要再確認的按鈕（例如可以胡卻按了碰）：第一下只換成確認字樣
+        if (b.confirm && !el.classList.contains('confirm')) {
+          el.classList.add('confirm');
+          el.innerHTML = b.confirm;
+          if (b.onWarn) b.onWarn();
+          return;
+        }
+        this.actionsEl.innerHTML = '';
+        b.onClick();
+      };
       this.actionsEl.appendChild(el);
     }
   }

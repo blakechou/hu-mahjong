@@ -264,8 +264,14 @@ export class PlayerUI {
       chi: a => `吃 <small>${[a.tile, a.tile + 1, a.tile + 2].map(tileName).join('')}</small>${hint(a)}`,
     };
     const kind = { hu: 'hu', pass: 'pass' };
+    const canHu = acts.some(a => a.type === 'hu');
+    const word = { pon: '碰', kan: '槓', chi: '吃', pass: '過' };
     this.view.setInteractive(false);
-    this.hud.actions(acts.map(a => ({ label: label[a.type](a), kind: kind[a.type] || 'call', onClick: () => this.send(a) })));
+    this.hud.actions(acts.map(a => ({
+      label: label[a.type](a), kind: kind[a.type] || 'call', onClick: () => this.send(a),
+      // 這張可以胡：按碰／吃／槓／過要再按一次，免得手滑把胡牌放掉
+      ...(canHu && a.type !== 'hu' ? { confirm: `確定${word[a.type]}？`, onWarn: () => this.hud.tip('這張可以胡！真的不胡就再按一次') } : {}),
+    })));
     const from = this.meta.names[v.claim.from];
     this.hud.tip(`${from} 打出 ${tileName(v.claim.tile)}${v.claim.kind === 'robkan' ? '（加槓）' : ''}`);
     this.claimCoach = coach && !acts.some(a => a.type === 'hu') ? `現在 ${shantenText(now)}，吃碰之後手牌會變小，想清楚再決定` : '';
